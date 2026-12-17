@@ -1,4 +1,4 @@
-import { supabaseConfig } from "../lib/supabaseClient";
+import { getValidAccessToken, SESSION_CHANGED_EVENT, supabaseConfig } from "../lib/supabaseClient";
 
 const SESSION_STORAGE_KEY = "aframedico.supabase.session";
 
@@ -31,6 +31,16 @@ export type PasswordRecoveryTokens = {
 };
 
 const authListeners = new Set<AuthChangeCallback>();
+
+// supabaseClient refreshes the access token in the background (or clears the
+// session when the refresh token is no longer valid). Forward that to the app
+// so React state always holds the current session.
+if (typeof window !== "undefined") {
+  window.addEventListener(SESSION_CHANGED_EVENT, (event) => {
+    const session = (event as CustomEvent<AuthSession | null>).detail ?? null;
+    authListeners.forEach((listener) => listener(session ? "SESSION_LOADED" : "SIGNED_OUT", session));
+  });
+}
 
 function authUrl(path: string) {
   return `${supabaseConfig.url.replace(/\/$/, "")}/auth/v1${path}`;
@@ -198,13 +208,14 @@ export async function updateCurrentUserPassword(password: string) {
   if (!supabaseConfig.isConfigured) {
     throw new Error("Supabase environment variables are not configured.");
   }
+  const accessToken = await getValidAccessToken();
   const session = readStoredSession();
-  if (!session?.access_token) {
+  if (!accessToken || !session) {
     throw new Error("Your activation session has expired. Request a new invitation link.");
   }
   const response = await fetch(authUrl("/user"), {
     method: "PUT",
-    headers: authHeaders(session.access_token),
+    headers: authHeaders(accessToken),
     body: JSON.stringify({ password }),
   });
   const responseText = await response.text();
@@ -233,18 +244,31 @@ export async function signOut() {
 }
 
 export async function getSession() {
-  const session = readStoredSession();
+  const storedSession = readStoredSession();
 
-  if (!session?.access_token || !supabaseConfig.isConfigured) {
-    notifyAuthListeners("SESSION_LOADED", session);
-    return session;
+  if (!storedSession?.access_token || !supabaseConfig.isConfigured) {
+    notifyAuthListeners("SESSION_LOADED", storedSession);
+    return storedSession;
   }
 
-  const response = await fetch(authUrl("/user"), {
-    headers: authHeaders(session.access_token),
-  });
+  // Refresh first if the access token has expired (e.g. the tab was closed
+  // for more than an hour), instead of treating an expired token as signed out.
+  let accessToken = await getValidAccessToken();
+  let response = accessToken
+    ? await fetch(authUrl("/user"), { headers: authHeaders(accessToken) })
+    : null;
 
-  if (!response.ok) {
+  if (response?.status === 401) {
+    const refreshedToken = await getValidAccessToken({ forceRefresh: true });
+    if (refreshedToken && refreshedToken !== accessToken) {
+      accessToken = refreshedToken;
+      response = await fetch(authUrl("/user"), { headers: authHeaders(accessToken) });
+    }
+  }
+
+  const session = readStoredSession();
+
+  if (!response || !response.ok || !session) {
     storeSession(null);
     notifyAuthListeners("SESSION_LOADED", null);
     return null;
@@ -266,8 +290,9 @@ export async function getCurrentUser() {
     return null;
   }
 
+  const accessToken = (await getValidAccessToken()) ?? session.access_token;
   const response = await fetch(authUrl("/user"), {
-    headers: authHeaders(session.access_token),
+    headers: authHeaders(accessToken),
   });
 
   if (!response.ok) {

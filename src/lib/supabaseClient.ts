@@ -76,18 +76,148 @@ function buildRestUrl(tableName: string, queryParams: QueryParams = {}) {
   return url.toString();
 }
 
-export function getStoredAccessToken() {
+type StoredSession = {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  expires_at?: number;
+  token_type?: string;
+  user?: unknown;
+};
+
+// Fired on window whenever this module rewrites the stored session (a token
+// refresh, or clearing it because the refresh token is no longer valid).
+// authService listens and forwards it to the app's auth listeners.
+export const SESSION_CHANGED_EVENT = "aframedico:session-changed";
+
+// Refresh this many seconds before the access token expires, so a request
+// never leaves with a token that dies in flight (also absorbs small clock skew).
+const REFRESH_MARGIN_SECONDS = 60;
+
+let refreshInFlight: Promise<string | null> | null = null;
+
+function readStoredSessionRaw(): StoredSession | null {
   if (typeof window === "undefined") return null;
 
   const value = window.localStorage.getItem(sessionStorageKey);
   if (!value) return null;
 
   try {
-    const parsed = JSON.parse(value) as { access_token?: string };
-    return parsed.access_token ?? null;
+    return JSON.parse(value) as StoredSession;
   } catch {
     return null;
   }
+}
+
+function writeStoredSession(session: StoredSession | null) {
+  if (typeof window === "undefined") return;
+
+  if (session) {
+    window.localStorage.setItem(sessionStorageKey, JSON.stringify(session));
+  } else {
+    window.localStorage.removeItem(sessionStorageKey);
+  }
+  window.dispatchEvent(new CustomEvent(SESSION_CHANGED_EVENT, { detail: session }));
+}
+
+function decodeJwtExpiry(token: string): number | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
+    const exp = (JSON.parse(json) as { exp?: unknown }).exp;
+    return typeof exp === "number" ? exp : null;
+  } catch {
+    return null;
+  }
+}
+
+function sessionExpiresAt(session: StoredSession): number | null {
+  if (typeof session.expires_at === "number") return session.expires_at;
+  return session.access_token ? decodeJwtExpiry(session.access_token) : null;
+}
+
+async function refreshStoredSession(session: StoredSession): Promise<string | null> {
+  const baseUrl = supabaseConfig.url.replace(/\/$/, "");
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { apikey: supabaseConfig.anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: session.refresh_token }),
+    });
+  } catch {
+    // Network problem: keep the current session and let the request decide.
+    return session.access_token ?? null;
+  }
+
+  const body = (await response.json().catch(() => null)) as (StoredSession & { user?: unknown }) | null;
+
+  if (response.ok && body?.access_token) {
+    writeStoredSession({
+      access_token: body.access_token,
+      refresh_token: body.refresh_token ?? session.refresh_token,
+      expires_in: body.expires_in,
+      expires_at: body.expires_at,
+      token_type: body.token_type ?? session.token_type,
+      user: body.user ?? session.user,
+    });
+    return body.access_token;
+  }
+
+  if (response.status >= 400 && response.status < 500) {
+    // The refresh token was revoked or has expired: the user must sign in again.
+    writeStoredSession(null);
+    return null;
+  }
+
+  return session.access_token ?? null;
+}
+
+// Synchronous read of the stored token, with no refresh. Prefer
+// getValidAccessToken for anything that sends a request.
+export function getStoredAccessToken() {
+  return readStoredSessionRaw()?.access_token ?? null;
+}
+
+// Returns an access token that is valid for at least REFRESH_MARGIN_SECONDS,
+// refreshing it first when needed. Concurrent callers share one refresh, so a
+// rotated refresh token is never spent twice by the same tab.
+export async function getValidAccessToken(options: { forceRefresh?: boolean } = {}): Promise<string | null> {
+  const session = readStoredSessionRaw();
+  if (!session?.access_token) return null;
+
+  const expiresAt = sessionExpiresAt(session);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const needsRefresh =
+    options.forceRefresh || (expiresAt !== null && expiresAt - nowSeconds <= REFRESH_MARGIN_SECONDS);
+
+  if (!needsRefresh || !session.refresh_token || !supabaseConfig.isConfigured) {
+    return session.access_token;
+  }
+
+  if (!refreshInFlight) {
+    refreshInFlight = refreshStoredSession(session).finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+// fetch with the current access token; on a 401 it refreshes the session
+// once and retries, in case the token expired between the check and the call.
+export async function fetchWithSession(url: string, buildInit: (accessToken: string | null) => RequestInit) {
+  const accessToken = await getValidAccessToken();
+  let response = await fetch(url, buildInit(accessToken));
+
+  if (response.status === 401 && accessToken) {
+    const freshToken = await getValidAccessToken({ forceRefresh: true });
+    if (freshToken && freshToken !== accessToken) {
+      response = await fetch(url, buildInit(freshToken));
+    }
+  }
+  return response;
 }
 
 export async function querySupabaseTable<T>(
@@ -103,13 +233,12 @@ export async function querySupabaseTable<T>(
   }
 
   try {
-    const accessToken = getStoredAccessToken();
-    const response = await fetch(buildRestUrl(tableName, queryParams), {
+    const response = await fetchWithSession(buildRestUrl(tableName, queryParams), (accessToken) => ({
       headers: {
         apikey: supabaseConfig.anonKey,
         Authorization: `Bearer ${accessToken ?? supabaseConfig.anonKey}`,
       },
-    });
+    }));
 
     const responseText = await response.text();
     const body = responseText ? JSON.parse(responseText) : null;
@@ -151,7 +280,7 @@ export async function mutateSupabaseTable<T>(
   }
 
   try {
-    const accessToken = getStoredAccessToken();
+    const accessToken = await getValidAccessToken();
     if (!accessToken) {
       return {
         data: null,
@@ -160,16 +289,16 @@ export async function mutateSupabaseTable<T>(
       };
     }
 
-    const response = await fetch(buildRestUrl(tableName, queryParams), {
+    const response = await fetchWithSession(buildRestUrl(tableName, queryParams), (token) => ({
       method,
       headers: {
         apikey: supabaseConfig.anonKey,
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `Bearer ${token ?? accessToken}`,
         "Content-Type": "application/json",
         Prefer: "return=representation",
       },
       body: JSON.stringify(body),
-    });
+    }));
 
     const responseText = await response.text();
     const payload = responseText ? JSON.parse(responseText) : null;
@@ -209,9 +338,8 @@ export async function callSupabaseFunction<T>(
   }
 
   try {
-    const accessToken = getStoredAccessToken();
     const baseUrl = supabaseConfig.url.replace(/\/$/, "");
-    const response = await fetch(`${baseUrl}/functions/v1/${functionName}`, {
+    const response = await fetchWithSession(`${baseUrl}/functions/v1/${functionName}`, (accessToken) => ({
       method: "POST",
       headers: {
         apikey: supabaseConfig.anonKey,
@@ -219,7 +347,7 @@ export async function callSupabaseFunction<T>(
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body ?? {}),
-    });
+    }));
 
     const responseText = await response.text();
     const responseBody = responseText ? JSON.parse(responseText) : null;

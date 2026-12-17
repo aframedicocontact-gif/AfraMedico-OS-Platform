@@ -8,10 +8,10 @@ import type {
   AuthorityDiscoveryDiagnostics,
 } from "../types/authorityDiscovery";
 import type { OrganizationCategory } from "../types/organization";
-import { getStoredAccessToken } from "../lib/supabaseClient";
+import { getValidAccessToken } from "../lib/supabaseClient";
 
-function authorizationHeader(): Record<string, string> {
-  const token = getStoredAccessToken();
+async function authorizationHeader(): Promise<Record<string, string>> {
+  const token = await getValidAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -295,7 +295,7 @@ async function tavilyWebSearch(parameters: AuthorityDiscoveryParameters) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...authorizationHeader(),
+      ...(await authorizationHeader()),
     },
     body: JSON.stringify({
       country: parameters.country,

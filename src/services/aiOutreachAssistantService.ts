@@ -1,8 +1,8 @@
 import type { Organization } from "../types/organization";
-import { getStoredAccessToken } from "../lib/supabaseClient";
+import { getValidAccessToken } from "../lib/supabaseClient";
 
-function authorizationHeader(): Record<string, string> {
-  const token = getStoredAccessToken();
+async function authorizationHeader(): Promise<Record<string, string>> {
+  const token = await getValidAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -96,7 +96,7 @@ export async function generateOutreachDrafts(organization: Organization): Promis
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...authorizationHeader(),
+        ...(await authorizationHeader()),
       },
       body: JSON.stringify({ organization }),
     });

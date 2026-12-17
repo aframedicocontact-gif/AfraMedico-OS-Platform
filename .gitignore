@@ -14,3 +14,13 @@ pnpm-debug.log*
 .npm-cache-codex/
 .DS_Store
 Thumbs.db
+
+# Supabase CLI local state (project link, versions)
+supabase/.temp/
+
+# Local Claude Code preview settings
+.claude/
+
+# Generated patches and archives
+*.patch
+*.zip

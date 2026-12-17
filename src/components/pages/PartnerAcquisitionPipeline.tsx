@@ -326,7 +326,7 @@ export function PartnerAcquisitionPipeline() {
             <SafetyLine label="Already sent warnings" value={alreadySentSelected.length} />
             <SafetyLine label="Talent Pool excluded" value={doNotContactSelected.length} />
             <Input
-              placeholder="Send test email to admin address"
+              placeholder="Test email: your sign-in email or an @aframedico address"
               type="email"
               value={testEmail}
               onChange={(event) => setTestEmail(event.target.value)}

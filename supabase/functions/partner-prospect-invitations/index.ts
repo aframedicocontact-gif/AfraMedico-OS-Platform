@@ -483,15 +483,35 @@ function parseProspectIds(body: InvitationRequestBody) {
     : [];
 }
 
+// A test preview may only go to the signed-in admin's own address or to an
+// AfraMedico mailbox, so the button can never be used to email arbitrary
+// outside addresses from the partners sending domain.
+const TEST_EMAIL_ALLOWED_DOMAINS = ["aframedico.com", "aframedico.ca", "partners.aframedico.com"];
+
+function isAllowedTestRecipient(testEmail: string, callerEmail: string | undefined) {
+  const normalized = testEmail.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return false;
+  if (callerEmail && normalized === callerEmail.trim().toLowerCase()) return true;
+  const domain = normalized.split("@")[1];
+  return TEST_EMAIL_ALLOWED_DOMAINS.includes(domain);
+}
+
 async function handleSendTestRequest(
   admin: ReturnType<typeof createClient>,
   organizationId: string,
   body: InvitationRequestBody,
+  callerEmail: string | undefined,
 ) {
   const prospectIds = parseProspectIds(body);
   const testEmail = typeof body.testEmail === "string" ? body.testEmail.trim() : "";
   if (prospectIds.length === 0) return json({ error: "At least one prospect is required" }, 400);
   if (!testEmail) return json({ error: "Test email address is required" }, 400);
+  if (!isAllowedTestRecipient(testEmail, callerEmail)) {
+    return json({
+      error: "TEST_RECIPIENT_NOT_ALLOWED",
+      message: "Test emails can only be sent to your own sign-in email or an @aframedico.com / @aframedico.ca address.",
+    }, 403);
+  }
   const { data: prospects, error: prospectsError } = await admin
     .from("partner_prospects")
     .select("*")
@@ -577,11 +597,26 @@ serve(async (req) => {
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     const { data: caller, error: callerError } = await admin.auth.getUser(token);
     if (callerError || !caller.user) return json({ error: "Invalid session" }, 401);
-    const organizationId = (caller.user.app_metadata ?? {})["organization_id"];
+    const callerAppMetadata = (caller.user.app_metadata ?? {}) as Record<string, unknown>;
+    const organizationId = callerAppMetadata["organization_id"];
+    if (callerAppMetadata["partner_portal"] === true) return json({ error: "Forbidden" }, 403);
     if (typeof organizationId !== "string" || !organizationId) return json({ error: "Staff organization context is required" }, 403);
+    // Sending partner invitations is an organization-administrator action,
+    // the same rule send-partner-activation-invite uses.
+    const { data: isAdmin, error: adminCheckError } = await admin.rpc("is_active_org_admin", {
+      p_auth_user_id: caller.user.id,
+      p_organization_id: organizationId,
+    });
+    if (adminCheckError) {
+      console.error("is_active_org_admin check failed:", adminCheckError.message);
+      return json({ error: "Failed to verify caller authorization" }, 500);
+    }
+    if (isAdmin !== true) {
+      return json({ error: "FORBIDDEN", message: "Only AfraMedico organization administrators can send partner invitations." }, 403);
+    }
     const body = (await req.json()) as InvitationRequestBody;
     const action = body.action || (body.mode === "test" ? "send_test" : "send_invitations");
-    if (action === "send_test") return await handleSendTestRequest(admin, organizationId, body);
+    if (action === "send_test") return await handleSendTestRequest(admin, organizationId, body, caller.user.email);
     if (action === "send_invitations") return await handleSendInvitationsRequest(admin, organizationId, body);
     return json({ error: "Unsupported invitation action" }, 400);
   } catch (error) {

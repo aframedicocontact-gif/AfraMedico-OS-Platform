@@ -172,7 +172,9 @@ export function App() {
   const [leadError, setLeadError] = useState<string | null>(null);
   const [leadSource, setLeadSource] = useState<"live" | "development" | "unavailable">("unavailable");
   const { isAuthenticated, loading: authLoading, signOut, user } = useAuth();
-  const authRequired = supabaseConfig.isConfigured;
+  // Sign-in can only be skipped on the local dev server; main.tsx already
+  // blocks deployed builds that have no Supabase configuration.
+  const authRequired = supabaseConfig.isConfigured || !import.meta.env.DEV;
   const publicView = isPublicView(view.name);
   // A partner-portal identity (app_metadata.partner_portal === true, set by
   // send-partner-activation-invite) is never a Growth OS staff session, even

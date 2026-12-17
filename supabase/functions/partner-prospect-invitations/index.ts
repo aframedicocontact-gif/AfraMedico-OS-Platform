@@ -1,5 +1,4 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 // Prevent denomailer network errors from crashing the Deno runtime.
@@ -441,88 +440,33 @@ function logSmtpDiagnostic(
 }
 
 async function sendTestPreviewEmail(testEmail: string, prospect: Prospect) {
-  let config: ReturnType<typeof getSmtpConfig>;
-  try {
-    config = getSmtpConfig();
-  } catch (error) {
-    if (error instanceof SmtpFailure) throw error;
-    logSmtpDiagnostic("config", error, { host: null, port: null, secure: null });
-    throw new SmtpFailure("SMTP_CONFIG_INCOMPLETE", safeClientMessage("SMTP_CONFIG_INCOMPLETE"));
-  }
   const email = renderEmail(prospect);
-  let client: SMTPClient;
-  try {
-    client = new SMTPClient({
-      connection: {
-        hostname: config.host,
-        port: config.port,
-        tls: config.secure,
-        auth: { username: config.username, password: config.password },
-      },
-      pool: false,
-    });
-  } catch (error) {
-    logSmtpDiagnostic("client_creation", error, config);
-    throw new SmtpFailure("SMTP_CONNECTION_FAILED", safeClientMessage("SMTP_CONNECTION_FAILED"));
-  }
-  try {
-    await client.send({
-      from: `${config.fromName} <${config.fromEmail}>`,
-      to: testEmail,
-      subject: email.subject,
-      content: email.text,
-      html: email.html,
-    });
-  } catch (error) {
-    const stage = classifySmtpStage(error);
-    const code = smtpErrorCode(error);
-    logSmtpDiagnostic(stage, error, config);
-    throw new SmtpFailure(code, safeClientMessage(code));
-  } finally {
-    try { await client.close(); } catch { /* ignore close errors */ }
-  }
+  await sendPartnerEmail(testEmail, email.subject, email.text, email.html);
 }
 
 async function sendInvitationEmail(prospect: Prospect) {
-  let config: ReturnType<typeof getSmtpConfig>;
-  try {
-    config = getSmtpConfig();
-  } catch (error) {
-    if (error instanceof SmtpFailure) throw error;
-    logSmtpDiagnostic("config", error, { host: null, port: null, secure: null });
-    throw new SmtpFailure("SMTP_CONFIG_INCOMPLETE", safeClientMessage("SMTP_CONFIG_INCOMPLETE"));
-  }
   const email = renderEmail(prospect);
-  let client: SMTPClient;
-  try {
-    client = new SMTPClient({
-      connection: {
-        hostname: config.host,
-        port: config.port,
-        tls: config.secure,
-        auth: { username: config.username, password: config.password },
-      },
-      pool: false,
-    });
-  } catch (error) {
-    logSmtpDiagnostic("client_creation", error, config);
-    throw new SmtpFailure("SMTP_CONNECTION_FAILED", safeClientMessage("SMTP_CONNECTION_FAILED"));
-  }
-  try {
-    await client.send({
-      from: `${config.fromName} <${config.fromEmail}>`,
-      to: prospect.email,
-      subject: email.subject,
-      content: email.text,
-      html: email.html,
-    });
-  } catch (error) {
-    const stage = classifySmtpStage(error);
-    const code = smtpErrorCode(error);
-    logSmtpDiagnostic(stage, error, config);
-    throw new SmtpFailure(code, safeClientMessage(code));
-  } finally {
-    try { await client.close(); } catch { /* ignore close errors */ }
+  await sendPartnerEmail(prospect.email, email.subject, email.text, email.html);
+}
+
+async function sendPartnerEmail(to: string, subject: string, text: string, html: string) {
+  const apiKey = Deno.env.get("RESEND_API_KEY");
+  if (!apiKey) throw new SmtpFailure("EMAIL_PROVIDER_CONFIG_INCOMPLETE", "Email provider is not configured.");
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: "AfraMedico Partner Network <notifications@partners.aframedico.com>",
+      reply_to: "partners@aframedico.com",
+      to: [to],
+      subject,
+      text,
+      html,
+    }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload?.id) {
+    throw new SmtpFailure("EMAIL_PROVIDER_SEND_FAILED", `Resend rejected email (${response.status}): ${payload?.message ?? "unknown error"}`);
   }
 }
 

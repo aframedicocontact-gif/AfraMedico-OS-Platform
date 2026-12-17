@@ -84,25 +84,42 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-// Uses the official supabase-js signInWithOtp API (an anon-key client, not
-// a raw fetch) so emailRedirectTo goes through the same code path Supabase
-// documents and tests -- a raw JSON body `redirect_to` field is silently
-// ignored by GoTrue's /otp endpoint, which is what caused partners to land
-// on the Site URL default (the internal login page) instead of
-// /partner/activate. shouldCreateUser is false because the auth user is
-// always created/found explicitly above, before this is ever called.
-async function sendActivationOtpEmail(email: string) {
-  const authClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  return authClient.auth.signInWithOtp({
-    email,
-    options: {
-      emailRedirectTo: PARTNER_ACTIVATE_REDIRECT_URL,
-      shouldCreateUser: false,
-    },
-  });
-}
-
 type AdminClient = ReturnType<typeof createClient>;
+
+async function sendActivationEmail(adminClient: AdminClient, email: string, name: string | null) {
+  const apiKey = Deno.env.get('RESEND_API_KEY');
+  if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
+
+  // Generate the authentication link without invoking Supabase Auth email.
+  // This keeps all partner delivery on one provider and removes the duplicate
+  // DreamHost password configuration from Auth and Edge Function secrets.
+  const { data: linkData, error: linkError } = await adminClient.auth.admin.generateLink({
+    type: 'magiclink',
+    email,
+    options: { redirectTo: PARTNER_ACTIVATE_REDIRECT_URL },
+  });
+  if (linkError || !linkData?.properties?.action_link) {
+    throw linkError ?? new Error('Supabase did not generate an activation link');
+  }
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: 'AfraMedico Partner Network <notifications@partners.aframedico.com>',
+      reply_to: 'partners@aframedico.com',
+      to: [email],
+      subject: 'Complete your AfraMedico Partner registration',
+      text: `Dear ${name ?? 'Partner'},\n\nYour AfraMedico Partner account is ready. Use this secure link to enter the Partner Portal and complete your registration:\n\n${linkData.properties.action_link}\n\nThis link is personal and time-limited.\n\nAfraMedico Partner Network`,
+      html: `<p>Dear ${name ?? 'Partner'},</p><p>Your AfraMedico Partner account is ready.</p><p><a href="${linkData.properties.action_link}">Enter the secure Partner Portal</a></p><p>This link is personal and time-limited.</p><p>AfraMedico Partner Network</p>`,
+    }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload?.id) {
+    throw new Error(`Resend rejected activation email (${response.status}): ${payload?.message ?? 'unknown error'}`);
+  }
+  return payload.id as string;
+}
 
 // The supabase-js v2 admin API has no getUserByEmail method and this
 // project does not expose the `auth` schema over PostgREST, so there is no
@@ -342,9 +359,10 @@ serve(async (req) => {
       // does not return the generated link to the caller -- Supabase
       // delivers it by email using the project's already-configured Auth
       // email delivery.
-      const { error: otpError } = await sendActivationOtpEmail(intake.email);
-      if (otpError) {
-        console.error('native OTP email dispatch failed:', otpError);
+      try {
+        await sendActivationEmail(adminClient, intake.email, intake.full_name ?? partner.name ?? null);
+      } catch (otpError) {
+        console.error('activation email dispatch failed:', otpError);
         return json({ error: 'Failed to send activation email' }, 500);
       }
 
@@ -431,9 +449,10 @@ serve(async (req) => {
       // explicitly false since the user already exists. This does not
       // return the generated link to the caller -- Supabase delivers it by
       // email using the project's already-configured Auth email delivery.
-      const { error: otpError } = await sendActivationOtpEmail(intake.email);
-      if (otpError) {
-        console.error('native OTP email dispatch failed:', otpError);
+      try {
+        await sendActivationEmail(adminClient, intake.email, intake.full_name ?? partner.name ?? null);
+      } catch (otpError) {
+        console.error('activation email dispatch failed:', otpError);
         return json({ error: 'Failed to send activation email' }, 500);
       }
 

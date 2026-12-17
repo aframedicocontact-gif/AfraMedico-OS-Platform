@@ -3,6 +3,7 @@ import { AppShell } from "../components/layout/AppShell";
 import type { UnifiedCaseContext } from "../components/context/UnifiedPatientContext";
 import { AddLead } from "../components/pages/AddLead";
 import { AddOrganization } from "../components/pages/AddOrganization";
+import { pathToView, viewToPath } from "./routes";
 import { AuthorityDiscovery } from "../components/pages/AuthorityDiscovery";
 import { BacklinkCampaigns } from "../components/pages/BacklinkCampaigns";
 import { CasesPage } from "../components/pages/CasesPage";
@@ -435,27 +436,12 @@ export function App() {
     return <LoginPage onSignedIn={openMissionControl} />;
   }
 
-  function navigateFromShell(nextView: AppView) {
-    if (nextView.name === "platform-organizations") {
-      window.history.pushState({}, "", "/organizations");
-    } else if (nextView.name === "patients") {
-      window.history.pushState({}, "", "/patients");
-    } else if (nextView.name === "cases") {
-      window.history.pushState({}, "", "/cases");
-    } else if (nextView.name === "case-detail") {
-      window.history.pushState({}, "", `/cases/${nextView.caseId}`);
-    } else if (nextView.name === "partner-acquisition-pipeline") {
-      window.history.pushState({}, "", "/referrals/acquisition");
-    } else if (
-      window.location.pathname === "/organizations" ||
-      window.location.pathname === "/patients" ||
-      window.location.pathname === "/cases" ||
-      window.location.pathname.startsWith("/cases/") ||
-      window.location.pathname.startsWith("/referrals/acquisition")
-    ) {
-      window.history.pushState({}, "", "/");
+  // Every staff view has its own URL (see routes.ts), so pages can be linked and survive a refresh.
+  function navigate(nextView: AppView) {
+    const nextPath = viewToPath(nextView);
+    if (nextPath && nextPath !== window.location.pathname) {
+      window.history.pushState({}, "", nextPath);
     }
-
     setView(nextView);
   }
 
@@ -463,7 +449,7 @@ export function App() {
     <AppShell
       caseContext={usesCaseContextFrame(view.name) ? unifiedCaseContext : undefined}
       currentView={view.name}
-      onNavigate={navigateFromShell}
+      onNavigate={navigate}
       onSignOut={handleSignOut}
     >
       {view.name === "dashboard" ? (
@@ -472,20 +458,20 @@ export function App() {
           partners={referralPartners}
           protectionCases={protectionCases}
           caseProfiles={caseProfiles}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "platform-organizations" ? <OrganizationsPage /> : null}
       {view.name === "patients" ? <PatientsPage /> : null}
-      {view.name === "cases" ? <CasesPage onNavigate={navigateFromShell} /> : null}
+      {view.name === "cases" ? <CasesPage onNavigate={navigate} /> : null}
       {view.name === "case-detail" ? (
-        <CaseDetailPage caseId={view.caseId} onNavigate={navigateFromShell} />
+        <CaseDetailPage caseId={view.caseId} onNavigate={navigate} />
       ) : null}
       {view.name === "organizations" ? (
-        <OrganizationsList organizations={organizations} onNavigate={setView} />
+        <OrganizationsList organizations={organizations} onNavigate={navigate} />
       ) : null}
       {view.name === "enterprise-task-board" ? (
-        <EnterpriseTaskBoard organizations={organizations} onNavigate={setView} />
+        <EnterpriseTaskBoard organizations={organizations} onNavigate={navigate} />
       ) : null}
       {view.name === "opportunity-dashboard" ? (
         <OpportunityIntelligenceDashboard organizations={organizations} />
@@ -505,42 +491,42 @@ export function App() {
         <AuthorityDiscovery
           organizations={organizations}
           onImport={setOrganizations}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "organization-details" ? (
         <OrganizationDetails
           organization={selectedOrganization}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "outreach-workspace" ? (
-        <OutreachWorkspace organization={selectedOrganization} onNavigate={setView} />
+        <OutreachWorkspace organization={selectedOrganization} onNavigate={navigate} />
       ) : null}
       {view.name === "opportunity-intelligence" ? (
-        <OpportunityIntelligence organization={selectedOrganization} onNavigate={setView} />
+        <OpportunityIntelligence organization={selectedOrganization} onNavigate={navigate} />
       ) : null}
       {view.name === "add-organization" ? (
-        <AddOrganization onNavigate={setView} />
+        <AddOrganization onNavigate={navigate} />
       ) : null}
       {view.name === "csv-import" ? (
-        <CsvImport onNavigate={setView} />
+        <CsvImport onNavigate={navigate} />
       ) : null}
       {isReferralPartnersView(view.name) ? (
         <ReferralPartnersModule partners={referralPartners} initialView={view} />
       ) : null}
       {view.name === "partner-acquisition-pipeline" ? <PartnerAcquisitionPipeline /> : null}
       {view.name === "lead-dashboard" ? (
-        <LeadDashboard leads={leads} loading={leadLoading} error={leadError} dataSource={leadSource} onNavigate={setView} />
+        <LeadDashboard leads={leads} loading={leadLoading} error={leadError} dataSource={leadSource} onNavigate={navigate} />
       ) : null}
       {view.name === "lead-directory" ? (
-        <LeadDirectory leads={leads} loading={leadLoading} error={leadError} dataSource={leadSource} onNavigate={setView} />
+        <LeadDirectory leads={leads} loading={leadLoading} error={leadError} dataSource={leadSource} onNavigate={navigate} />
       ) : null}
       {view.name === "lead-profile" ? (
         selectedLead ? (
           <LeadProfile
             lead={selectedLead}
-            onNavigate={setView}
+            onNavigate={navigate}
             onLeadUpdated={(lead) => {
               setLeads((current) => current.map((item) => (item.id === lead.id ? lead : item)));
               void refreshLeads();
@@ -554,75 +540,75 @@ export function App() {
           onLeadCreated={(lead) => {
             setLeads((current) => [lead, ...current.filter((item) => item.id !== lead.id)]);
             void refreshLeads();
-            setView({ name: "lead-profile", leadId: lead.id });
+            navigate({ name: "lead-profile", leadId: lead.id });
           }}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "lead-pipeline" ? (
-        <LeadPipeline leads={leads} loading={leadLoading} error={leadError} dataSource={leadSource} onNavigate={setView} />
+        <LeadPipeline leads={leads} loading={leadLoading} error={leadError} dataSource={leadSource} onNavigate={navigate} />
       ) : null}
       {view.name === "clinical-decision-dashboard" ? (
-        <ClinicalDecisionDashboard reviews={clinicalReviews} onNavigate={setView} />
+        <ClinicalDecisionDashboard reviews={clinicalReviews} onNavigate={navigate} />
       ) : null}
       {view.name === "clinical-review-queue" ? (
-        <ClinicalReviewQueue reviews={clinicalReviews} onNavigate={setView} />
+        <ClinicalReviewQueue reviews={clinicalReviews} onNavigate={navigate} />
       ) : null}
       {view.name === "clinical-review-workspace" ? (
         <ClinicalReviewWorkspace
           reviews={clinicalReviews}
           review={selectedClinicalReview}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "clinical-document-review" ? (
         <DocumentCompletenessReview
           reviews={clinicalReviews}
           review={selectedClinicalReview}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "preliminary-medical-opinion" ? (
         <PreliminaryMedicalOpinion
           reviews={clinicalReviews}
           review={selectedClinicalReview}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "hospital-case-package" ? (
         <HospitalCasePackage
           reviews={clinicalReviews}
           review={selectedClinicalReview}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "hospital-mso-tracker" ? (
         <HospitalMsoTracker
           reviews={clinicalReviews}
           review={selectedClinicalReview}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "medical-review-dashboard" ? (
-        <MedicalReviewDashboard reviews={medicalReviews} onNavigate={setView} />
+        <MedicalReviewDashboard reviews={medicalReviews} onNavigate={navigate} />
       ) : null}
       {view.name === "medical-review-queue" ? (
-        <MedicalReviewQueue reviews={medicalReviews} onNavigate={setView} />
+        <MedicalReviewQueue reviews={medicalReviews} onNavigate={navigate} />
       ) : null}
       {view.name === "medical-review-workspace" ? (
-        <MedicalReviewWorkspace review={selectedMedicalReview} onNavigate={setView} />
+        <MedicalReviewWorkspace review={selectedMedicalReview} onNavigate={navigate} />
       ) : null}
       {view.name === "protection-dashboard" ? (
-        <ProtectionDashboard cases={protectionCases} onNavigate={setView} />
+        <ProtectionDashboard cases={protectionCases} onNavigate={navigate} />
       ) : null}
       {view.name === "hospital-referrals" ? (
-        <HospitalReferrals cases={protectionCases} onNavigate={setView} />
+        <HospitalReferrals cases={protectionCases} onNavigate={navigate} />
       ) : null}
       {view.name === "referral-details" ? (
-        <ReferralDetails protectionCase={selectedProtectionCase} onNavigate={setView} />
+        <ReferralDetails protectionCase={selectedProtectionCase} onNavigate={navigate} />
       ) : null}
       {view.name === "duplicate-review" ? (
-        <DuplicateReviewCenter cases={protectionCases} onNavigate={setView} />
+        <DuplicateReviewCenter cases={protectionCases} onNavigate={navigate} />
       ) : null}
       {view.name === "commission-ownership" ? (
         <CommissionOwnership cases={protectionCases} />
@@ -634,77 +620,77 @@ export function App() {
         <CaseProfile
           caseProfile={selectedCaseProfile}
           caseProfiles={caseProfiles}
-          onNavigate={setView}
+          onNavigate={navigate}
         />
       ) : null}
       {view.name === "operations-dashboard" ? (
-        <OperationsCenter data={operations} page="dashboard" onNavigate={setView} />
+        <OperationsCenter data={operations} page="dashboard" onNavigate={navigate} />
       ) : null}
       {view.name === "operations-workboard" ? (
-        <OperationsCenter data={operations} page="workboard" onNavigate={setView} />
+        <OperationsCenter data={operations} page="workboard" onNavigate={navigate} />
       ) : null}
       {view.name === "operations-ownership" ? (
-        <OperationsCenter data={operations} page="ownership" onNavigate={setView} />
+        <OperationsCenter data={operations} page="ownership" onNavigate={navigate} />
       ) : null}
       {view.name === "operations-role-matrix" ? (
-        <OperationsCenter data={operations} page="role-matrix" onNavigate={setView} />
+        <OperationsCenter data={operations} page="role-matrix" onNavigate={navigate} />
       ) : null}
       {view.name === "operations-work-items" ? (
-        <OperationsCenter data={operations} page="work-items" onNavigate={setView} />
+        <OperationsCenter data={operations} page="work-items" onNavigate={navigate} />
       ) : null}
       {view.name === "operations-handoffs" ? (
-        <OperationsCenter data={operations} page="handoffs" onNavigate={setView} />
+        <OperationsCenter data={operations} page="handoffs" onNavigate={navigate} />
       ) : null}
       {view.name === "operations-department-dashboard" ? (
-        <OperationsCenter data={operations} page="department-dashboard" onNavigate={setView} />
+        <OperationsCenter data={operations} page="department-dashboard" onNavigate={navigate} />
       ) : null}
       {view.name === "hpn-dashboard" ? (
-        <HealthcareProviderNetwork data={hpn} page="dashboard" onNavigate={setView} />
+        <HealthcareProviderNetwork data={hpn} page="dashboard" onNavigate={navigate} />
       ) : null}
       {view.name === "hpn-directory" ? (
-        <HealthcareProviderNetwork data={hpn} page="directory" onNavigate={setView} />
+        <HealthcareProviderNetwork data={hpn} page="directory" onNavigate={navigate} />
       ) : null}
       {view.name === "hpn-provider-profile" ? (
-        <HealthcareProviderNetwork data={hpn} page="profile" providerId={view.providerId} onNavigate={setView} />
+        <HealthcareProviderNetwork data={hpn} page="profile" providerId={view.providerId} onNavigate={navigate} />
       ) : null}
       {view.name === "hpn-case-intelligence" ? (
-        <HealthcareProviderNetwork data={hpn} page="case-intelligence" onNavigate={setView} />
+        <HealthcareProviderNetwork data={hpn} page="case-intelligence" onNavigate={navigate} />
       ) : null}
       {view.name === "hpn-regional-contacts" ? (
-        <HealthcareProviderNetwork data={hpn} page="regional-contacts" onNavigate={setView} />
+        <HealthcareProviderNetwork data={hpn} page="regional-contacts" onNavigate={navigate} />
       ) : null}
       {view.name === "hpn-performance" ? (
-        <HealthcareProviderNetwork data={hpn} page="performance" onNavigate={setView} />
+        <HealthcareProviderNetwork data={hpn} page="performance" onNavigate={navigate} />
       ) : null}
       {view.name === "hpn-relationship-management" ? (
-        <HealthcareProviderNetwork data={hpn} page="relationship-management" onNavigate={setView} />
+        <HealthcareProviderNetwork data={hpn} page="relationship-management" onNavigate={navigate} />
       ) : null}
       {view.name === "hpn-add-provider" ? (
-        <HealthcareProviderNetwork data={hpn} page="add-provider" onNavigate={setView} />
+        <HealthcareProviderNetwork data={hpn} page="add-provider" onNavigate={navigate} />
       ) : null}
       {view.name === "finance-dashboard" ? (
-        <FinanceCommissionCenter data={finance} page="dashboard" onNavigate={setView} />
+        <FinanceCommissionCenter data={finance} page="dashboard" onNavigate={navigate} />
       ) : null}
       {view.name === "finance-case-queue" ? (
-        <FinanceCommissionCenter data={finance} page="queue" onNavigate={setView} />
+        <FinanceCommissionCenter data={finance} page="queue" onNavigate={navigate} />
       ) : null}
       {view.name === "finance-case-workspace" ? (
-        <FinanceCommissionCenter data={finance} page="workspace" caseId={view.caseId} onNavigate={setView} />
+        <FinanceCommissionCenter data={finance} page="workspace" caseId={view.caseId} onNavigate={navigate} />
       ) : null}
       {view.name === "finance-invoice-tracker" ? (
-        <FinanceCommissionCenter data={finance} page="invoice-tracker" onNavigate={setView} />
+        <FinanceCommissionCenter data={finance} page="invoice-tracker" onNavigate={navigate} />
       ) : null}
       {view.name === "finance-commission-engine" ? (
-        <FinanceCommissionCenter data={finance} page="commission-engine" onNavigate={setView} />
+        <FinanceCommissionCenter data={finance} page="commission-engine" onNavigate={navigate} />
       ) : null}
       {view.name === "finance-partner-settlement" ? (
-        <FinanceCommissionCenter data={finance} page="partner-settlement" onNavigate={setView} />
+        <FinanceCommissionCenter data={finance} page="partner-settlement" onNavigate={navigate} />
       ) : null}
       {view.name === "finance-revenue-protection" ? (
-        <FinanceCommissionCenter data={finance} page="revenue-protection" onNavigate={setView} />
+        <FinanceCommissionCenter data={finance} page="revenue-protection" onNavigate={navigate} />
       ) : null}
       {view.name === "finance-audit-trail" ? (
-        <FinanceCommissionCenter data={finance} page="audit-trail" onNavigate={setView} />
+        <FinanceCommissionCenter data={finance} page="audit-trail" onNavigate={navigate} />
       ) : null}
     </AppShell>
   );
@@ -734,30 +720,13 @@ function resolveViewFromPathname(pathname: string): AppView {
     return { name: "login" };
   }
 
-  if (pathname === "/organizations") {
-    return { name: "platform-organizations" };
+  const staffView = pathToView(pathname);
+  if (staffView) {
+    return staffView;
   }
 
-  if (pathname === "/patients") {
-    return { name: "patients" };
-  }
-
-  if (pathname === "/cases") {
-    return { name: "cases" };
-  }
-
-  if (pathname.startsWith("/cases/")) {
-    const caseId = pathname.replace("/cases/", "").trim();
-    if (caseId) {
-      return { name: "case-detail", caseId };
-    }
-  }
-
-  if (pathname === "/referrals/acquisition") {
-    return { name: "partner-acquisition-pipeline" };
-  }
-
-  if (pathname === "/referrals" || pathname.startsWith("/referrals/")) {
+  // Old or unknown referral links land on the referral dashboard.
+  if (pathname.startsWith("/referrals/")) {
     return { name: "referral-dashboard" };
   }
 

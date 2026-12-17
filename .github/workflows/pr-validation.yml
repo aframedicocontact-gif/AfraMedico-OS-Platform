@@ -1,9 +1,9 @@
-name: PR Validation
+name: Validate
 
 on:
   push:
     branches:
-      - feature/supabase-leads-backend
+      - main
   pull_request:
     branches:
       - main
@@ -35,3 +35,6 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Test
+        run: npm test

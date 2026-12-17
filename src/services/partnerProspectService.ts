@@ -100,7 +100,7 @@ function extractCountry(row: Record<string, unknown>) {
   if (!location) return "";
 
   const parts = location
-    .split(/[\/,]/)
+    .split(/[/,]/)
     .map((part) => part.trim())
     .filter(Boolean);
 
@@ -110,7 +110,7 @@ function extractCountry(row: Record<string, unknown>) {
 function extractCity(row: Record<string, unknown>) {
   const location = cleanString(row.location);
   if (!location) return "";
-  return location.split(/[\/,]/)[0]?.trim() ?? "";
+  return location.split(/[/,]/)[0]?.trim() ?? "";
 }
 
 function rowToProspect(row: Record<string, unknown>): PartnerProspectImportCandidate {

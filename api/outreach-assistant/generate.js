@@ -1,3 +1,5 @@
+import { requireStaff } from "../_lib/requireStaff.js";
+
 function sendJson(response, statusCode, payload) {
   response.status(statusCode).json(payload);
 }
@@ -86,6 +88,8 @@ export default async function handler(request, response) {
   if (request.method !== "POST") {
     return sendJson(response, 405, { error: "Method not allowed." });
   }
+
+  if (!(await requireStaff(request, response))) return;
 
   const aiProvider = process.env.AI_PROVIDER || "openai";
   const openAiApiKey = process.env.OPENAI_API_KEY;

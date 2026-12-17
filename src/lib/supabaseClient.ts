@@ -76,7 +76,7 @@ function buildRestUrl(tableName: string, queryParams: QueryParams = {}) {
   return url.toString();
 }
 
-function getStoredAccessToken() {
+export function getStoredAccessToken() {
   if (typeof window === "undefined") return null;
 
   const value = window.localStorage.getItem(sessionStorageKey);

@@ -1,4 +1,5 @@
 import { analyzeOrganizationsWithOpenAi } from "./services/openaiOrganizationAnalysisService.js";
+import { requireStaff } from "../_lib/requireStaff.js";
 
 const configuredSearchProvider = "tavily";
 const configuredAiProvider = "openai";
@@ -134,6 +135,8 @@ export default async function handler(request, response) {
       }),
     });
   }
+
+  if (!(await requireStaff(request, response))) return;
 
   const searchProvider = process.env.SEARCH_PROVIDER || configuredSearchProvider;
   const aiProvider = process.env.AI_PROVIDER || configuredAiProvider;

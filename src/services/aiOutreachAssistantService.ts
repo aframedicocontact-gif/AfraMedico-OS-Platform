@@ -1,4 +1,10 @@
 import type { Organization } from "../types/organization";
+import { getStoredAccessToken } from "../lib/supabaseClient";
+
+function authorizationHeader(): Record<string, string> {
+  const token = getStoredAccessToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 export type OutreachDraftKind =
   | "professionalEmail"
@@ -90,6 +96,7 @@ export async function generateOutreachDrafts(organization: Organization): Promis
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...authorizationHeader(),
       },
       body: JSON.stringify({ organization }),
     });

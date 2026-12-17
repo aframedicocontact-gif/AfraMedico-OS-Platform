@@ -146,6 +146,11 @@ export function PartnerAcquisitionPipeline() {
     [selectedProspects],
   );
 
+  // A test send only emails the caller's own address (or an AfraMedico inbox)
+  // and changes nothing on the prospect, so an already-invited prospect is a
+  // fine sample. Do Not Contact prospects stay excluded.
+  const testSampleProspect = selectedProspects.find((prospect) => !isDoNotContactProspect(prospect));
+
   const excludedSelected = selectedProspects.filter((prospect) => !canSendProspectInvitation(prospect));
   const alreadySentSelected = selectedProspects.filter((prospect) => prospect.outreach_status === "email_sent");
   const doNotContactSelected = selectedProspects.filter(isDoNotContactProspect);
@@ -201,7 +206,7 @@ export function PartnerAcquisitionPipeline() {
   }
 
   async function handleSendTest() {
-    const prospect = sendableSelected[0];
+    const prospect = testSampleProspect;
     if (!prospect) return;
 
     setSendingTest(true);
@@ -333,7 +338,7 @@ export function PartnerAcquisitionPipeline() {
             />
             <div className="flex flex-wrap gap-5">
               <Button
-                disabled={sendingTest || sendingInvitations || sendableSelected.length === 0 || !testEmail.trim()}
+                disabled={sendingTest || sendingInvitations || !testSampleProspect || !testEmail.trim()}
                 type="button"
                 variant="secondary"
                 onClick={() => void handleSendTest()}

@@ -29,6 +29,19 @@ function escapeHtml(value: string) {
     .replace(/'/g, "&#039;");
 }
 
+// Adds UTM tags so clicks from these emails show up in Google Analytics
+// (Search Console never sees email clicks; it only reports Google search).
+function trackedApplicationUrl(prospect: PartnerProspect) {
+  const country = (prospect.country || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const params = new URLSearchParams({
+    utm_source: "partner_invitation_email",
+    utm_medium: "email",
+    utm_campaign: isOrganizationProspect(prospect) ? "hospital_partner_invitation" : "partner_invitation",
+  });
+  if (country) params.set("utm_content", country);
+  return `${applicationUrl}?${params.toString()}`;
+}
+
 function prospectValue(prospect: PartnerProspect, key: string) {
   const values: Record<string, string> = {
     first_name: prospect.first_name || prospect.full_name.split(" ")[0] || "there",
@@ -37,7 +50,7 @@ function prospectValue(prospect: PartnerProspect, key: string) {
     profession: prospect.profession || "your professional background",
     recommended_role: prospect.recommended_role || "AfraMedico referral partner",
     reason_for_assignment: prospect.reason_for_assignment || "your experience and community reach stood out in our review",
-    application_url: applicationUrl,
+    application_url: trackedApplicationUrl(prospect),
   };
 
   return values[key] ?? "";
@@ -50,7 +63,7 @@ function interpolate(template: string, prospect: PartnerProspect, escape = true)
   });
 }
 
-function htmlShell(title: string, previewText: string, body: string, organization = false) {
+function htmlShell(title: string, previewText: string, body: string, organization = false, linkUrl = applicationUrl) {
   return `
 <!doctype html>
 <html>
@@ -75,7 +88,7 @@ function htmlShell(title: string, previewText: string, body: string, organizatio
               <td style="padding:28px;line-height:1.58;font-size:15px;">
                 ${body}
                 ${organization ? "" : `<p style="margin:28px 0;">
-                  <a href="${applicationUrl}" style="display:inline-block;background:#047857;color:#ffffff;text-decoration:none;padding:13px 18px;border-radius:7px;font-weight:700;">Apply to Join the Network</a>
+                  <a href="${escapeHtml(linkUrl)}" style="display:inline-block;background:#047857;color:#ffffff;text-decoration:none;padding:13px 18px;border-radius:7px;font-weight:700;">Apply to Join the Network</a>
                 </p>
                 <p style="font-size:13px;color:#64748b;margin-top:24px;">${sponsorshipSentence} Sponsorship is selective and is not guaranteed.</p>
                 <p style="font-size:13px;color:#64748b;margin-top:16px;">AfraMedico Partner Network</p>`}

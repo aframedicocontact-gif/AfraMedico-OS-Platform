@@ -32,6 +32,32 @@ type ServiceResult<T> = { data: T | null; error: string | null };
 
 export const NURSE_PROSPECT_SOURCE = "Nurse Discovery (staff page)";
 
+export type NursingStaffPage = { url: string; title: string; institution: string; country: string };
+
+// Web search aimed straight at nursing staff / faculty pages (Tavily only).
+export async function findNursingStaffPages(input: {
+  country: string;
+  target: "schools" | "hospitals";
+  limit: number;
+}): Promise<ServiceResult<NursingStaffPage[]>> {
+  const token = await getValidAccessToken();
+  try {
+    const response = await fetch("/api/nurse-discovery/find-pages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(input),
+    });
+    const payload = (await response.json().catch(() => ({}))) as { pages?: NursingStaffPage[]; error?: string };
+    if (!response.ok) return { data: null, error: payload.error || "The web search failed." };
+    return { data: payload.pages ?? [], error: null };
+  } catch {
+    return { data: null, error: "Could not reach the web search. Check your connection and try again." };
+  }
+}
+
 export async function crawlNursingWebsite(input: {
   url: string;
   institution?: string;

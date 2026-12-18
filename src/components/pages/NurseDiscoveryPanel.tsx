@@ -3,10 +3,9 @@ import { useMemo, useState } from "react";
 import {
   addNursesToProspects,
   crawlNursingWebsite,
+  findNursingStaffPages,
   type NurseWithInstitution,
 } from "../../services/nurseDiscoveryService";
-import { runAuthorityDiscovery } from "../../services/authorityDiscoveryService";
-import type { OrganizationCategory } from "../../types/organization";
 import { ExternalFieldLink } from "../common/ExternalFieldLink";
 import { Select } from "../ui/select";
 import { Badge } from "../ui/badge";
@@ -34,20 +33,11 @@ type NurseDiscoveryPanelProps = {
 
 type Message = { tone: "success" | "error" | "info"; text: string };
 
-const AUTO_SOURCES: { label: string; category: OrganizationCategory }[] = [
-  { label: "Nursing schools & faculties", category: "Nursing Schools & Faculties" },
-  { label: "Teaching hospitals", category: "Teaching Hospitals" },
+type AutoTarget = "schools" | "hospitals";
+const AUTO_SOURCES: { label: string; target: AutoTarget }[] = [
+  { label: "Nursing schools & faculties", target: "schools" },
+  { label: "Teaching hospitals", target: "hospitals" },
 ];
-
-// Websites that list many schools (directories, news) are not the school itself.
-const DIRECTORY_HOSTS = /(myschool|schoolgist|nigerianfinder|wikipedia|facebook|linkedin|instagram|twitter|x\.com|youtube|google|naija|blogspot|wordpress\.com|medium\.com)/i;
-
-function usableWebsite(value: string) {
-  const website = value.trim();
-  if (!website || website.toLowerCase() === "not found") return "";
-  if (DIRECTORY_HOSTS.test(website)) return "";
-  return website;
-}
 
 // Runs async work over a list, a few at a time.
 async function runInBatches<T>(items: T[], size: number, worker: (item: T, index: number) => Promise<void>) {
@@ -67,7 +57,7 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
   const [isAdding, setIsAdding] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [autoCountry, setAutoCountry] = useState(defaultCountry);
-  const [autoCategory, setAutoCategory] = useState<OrganizationCategory>("Nursing Schools & Faculties");
+  const [autoCategory, setAutoCategory] = useState<AutoTarget>("schools");
   const [autoLimit, setAutoLimit] = useState(20);
 
   const selectedNurses = useMemo(
@@ -124,48 +114,32 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
     setIsCrawling(false);
   }
 
-  // One click: find the institutions with the live web search, then crawl
-  // each institution's own website for its nurses.
+  // One click: search the web straight for nursing staff / faculty pages,
+  // then crawl each page (and its profile links) for the nurses it lists.
   async function findAutomatically() {
     setIsCrawling(true);
     setMessages([]);
-    setCrawlProgress(`Finding ${autoCategory.toLowerCase()} in ${autoCountry} with the live web search...`);
-    const discovery = await runAuthorityDiscovery({
-      searchText: "",
-      country: autoCountry,
-      category: autoCategory,
-      treatmentKeyword: "",
-      maximumResults: autoLimit,
-      sourceType: "Live AI Web Search (Tavily + OpenAI)",
-    });
-    const seenHosts = new Set<string>();
-    const targets: NurseCrawlTarget[] = [];
-    for (const result of discovery.results) {
-      const website = usableWebsite(result.website) || usableWebsite(result.sourceUrl ?? "");
-      if (!website) continue;
-      let host = website;
-      try {
-        host = new URL(website.startsWith("http") ? website : `https://${website}`).hostname.replace(/^www\./, "");
-      } catch {
-        continue;
-      }
-      if (seenHosts.has(host)) continue;
-      seenHosts.add(host);
-      targets.push({ name: result.organization, website, country: autoCountry });
-    }
-    if (targets.length === 0) {
+    setCrawlProgress(`Searching the web for nursing staff pages in ${autoCountry}...`);
+    const search = await findNursingStaffPages({ country: autoCountry, target: autoCategory, limit: autoLimit });
+    const pages = search.data ?? [];
+    if (search.error || pages.length === 0) {
       setMessages([
         {
           tone: "error",
-          text: discovery.errorMessage || `No institution websites were found for ${autoCountry}. Try again or switch the type.`,
+          text: search.error || `No nursing staff pages were found for ${autoCountry}. Try again or switch where to look.`,
         },
       ]);
       setCrawlProgress("");
       setIsCrawling(false);
       return;
     }
+    const targets: NurseCrawlTarget[] = pages.map((page) => ({
+      name: page.institution,
+      website: page.url,
+      country: page.country || autoCountry,
+    }));
     await crawlTargets(targets, [
-      { tone: "info", text: `Found ${targets.length} institutions in ${autoCountry}. Now searching each website for its nurses.` },
+      { tone: "info", text: `Found ${targets.length} nursing staff pages in ${autoCountry}. Now reading each one for its nurses.` },
     ]);
   }
 
@@ -210,7 +184,7 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
         </p>
         <div className="space-y-3 rounded-md border border-emerald-200 bg-emerald-50/60 p-3">
           <p className="text-sm font-medium text-emerald-950">
-            Automatic: choose a country and the system finds the institutions and then their nurses.
+            Automatic: choose a country and the system finds the nursing staff pages and then the nurses on them.
           </p>
           <div className="grid gap-3 md:grid-cols-[1.2fr_1.5fr_0.8fr_auto] md:items-end">
             <label className="space-y-1 text-sm">
@@ -219,16 +193,16 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
             </label>
             <label className="space-y-1 text-sm">
               <span className="font-medium">Where to look</span>
-              <Select value={autoCategory} onChange={(event) => setAutoCategory(event.target.value as OrganizationCategory)}>
+              <Select value={autoCategory} onChange={(event) => setAutoCategory(event.target.value as AutoTarget)}>
                 {AUTO_SOURCES.map((source) => (
-                  <option key={source.category} value={source.category}>
+                  <option key={source.target} value={source.target}>
                     {source.label}
                   </option>
                 ))}
               </Select>
             </label>
             <label className="space-y-1 text-sm">
-              <span className="font-medium">Institutions</span>
+              <span className="font-medium">Pages to read</span>
               <Select value={String(autoLimit)} onChange={(event) => setAutoLimit(Number(event.target.value))}>
                 {[10, 20, 30, 50].map((count) => (
                   <option key={count} value={count}>
@@ -239,12 +213,12 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
             </label>
             <Button disabled={!autoCountry.trim() || isCrawling} type="button" onClick={() => void findAutomatically()}>
               {isCrawling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              Find institutions and nurses
+              Find nurses automatically
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Uses one live web search (Tavily + OpenAI credit, same as a normal Discovery search). Searching each website for
-            nurses is free. Takes a few minutes; keep this page open.
+            Uses 5 Tavily web searches (no OpenAI). Reading each page for nurses is free. Takes a few minutes; keep this page
+            open.
           </p>
         </div>
         <p className="text-sm font-medium">Or search one website you already know:</p>

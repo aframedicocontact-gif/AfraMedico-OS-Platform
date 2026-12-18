@@ -1,6 +1,7 @@
 import { analyzeOrganizationsWithOpenAi } from "./services/openaiOrganizationAnalysisService.js";
 import { requireStaff } from "../_lib/requireStaff.js";
 import { enrichResultsWithEmails } from "./services/contactEmailFinder.js";
+import { buildSearchQueries, mergeSearchResults } from "./services/searchQueries.js";
 
 const configuredSearchProvider = "tavily";
 const configuredAiProvider = "openai";
@@ -96,6 +97,7 @@ function buildDiagnostics(overrides = {}) {
     openAiAnalysisAttempted: false,
     openAiResultsCount: 0,
     fallbackUsed: false,
+    searchQueriesRun: 0,
     emailSitesChecked: 0,
     emailsFoundOnWebsites: 0,
     errorCode: null,
@@ -181,11 +183,16 @@ export default async function handler(request, response) {
   }
 
   try {
-    const tavilyResults = await runTavilySearch({
-      query: `${query} ${treatmentKeyword}`.trim(),
-      maxResults,
-      apiKey: tavilyApiKey,
-    });
+    // Several general search angles (same for every country and category),
+    // run together and merged so one discovery returns more organisations.
+    const searchQueries = buildSearchQueries({ query, treatmentKeyword, country, category });
+    const settled = await Promise.allSettled(
+      searchQueries.map((searchQuery) => runTavilySearch({ query: searchQuery, maxResults, apiKey: tavilyApiKey })),
+    );
+    if (settled.every((item) => item.status === "rejected")) throw settled[0].reason;
+    const tavilyResults = mergeSearchResults(
+      settled.filter((item) => item.status === "fulfilled").map((item) => item.value),
+    );
 
     const normalizedTavilyResults = normalizeTavilyResults({ tavilyResults, country, category });
     let results = [];
@@ -220,8 +227,10 @@ export default async function handler(request, response) {
           country,
           category,
           treatmentKeyword,
+          maxResults,
           apiKey: openAiApiKey,
         });
+        results = results.slice(0, maxResults);
         openAiResultsCount = results.length;
       } catch (error) {
         warning = "OpenAI analysis failed. Showing normalized Tavily results for manual verification.";
@@ -249,6 +258,7 @@ export default async function handler(request, response) {
 
     const fallbackUsed = Boolean(warning);
     const diagnostics = buildDiagnostics({
+      searchQueriesRun: searchQueries.length,
       tavilyResultsCount: tavilyResults.length,
       normalizedResultsCount: normalizedTavilyResults.length,
       openAiEnabled,

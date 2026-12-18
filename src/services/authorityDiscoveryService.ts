@@ -406,7 +406,8 @@ function splitCsvLine(line: string) {
 
 function normalizeCategory(value: string): OrganizationCategory {
   const normalized = value.trim().toLowerCase();
-  if (normalized.includes("teaching") || normalized.includes("hospital")) return "Teaching Hospitals";
+  if (normalized.includes("teaching") || normalized.includes("universit") && normalized.includes("hospital")) return "Teaching Hospitals";
+  if (/(private|clinic|diagnostic|specialist|hospital|medical cent)/.test(normalized)) return "Private Hospitals & Clinics";
   if (normalized.includes("association")) return "Medical Associations";
   if (normalized.includes("universit")) return "Universities";
   if (normalized.includes("ngo") || normalized.includes("foundation")) return "NGOs";

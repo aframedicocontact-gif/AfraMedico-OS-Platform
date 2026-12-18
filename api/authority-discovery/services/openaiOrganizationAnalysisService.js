@@ -15,16 +15,17 @@ function safeUrl(value) {
   }
 }
 
-function cacheKeyFor({ country, category, treatmentKeyword, searchResults }) {
+function cacheKeyFor({ country, category, treatmentKeyword, maxResults, searchResults }) {
   const compact = searchResults
     .map((item) => `${item.title}|${item.link}|${item.snippet}`)
     .join("\n")
-    .slice(0, 6000);
+    .slice(0, 12000);
 
   return JSON.stringify({
     country,
     category,
     treatmentKeyword,
+    maxResults,
     compact,
   });
 }
@@ -45,7 +46,7 @@ function dedupeSearchResults(searchResults) {
       seen.add(key);
       return true;
     })
-    .slice(0, 12);
+    .slice(0, 30);
 }
 
 function normalizeNullableUrl(value) {
@@ -100,7 +101,7 @@ function normalizeOpenAiResults(value, { country, category }) {
     .filter((item) => item.sourceUrl && item.name);
 }
 
-function buildPrompt({ country, category, treatmentKeyword, searchResults }) {
+function buildPrompt({ country, category, treatmentKeyword, maxResults, searchResults }) {
   return {
     task: "Extract factual organization intelligence from Tavily search results.",
     strictRules: [
@@ -111,6 +112,9 @@ function buildPrompt({ country, category, treatmentKeyword, searchResults }) {
       "If a field is not supported by the supplied evidence, return null.",
       "Group duplicate or similar results into one organization when the evidence supports it.",
       "Ignore irrelevant pages.",
+      `List every distinct real organization named in the results that fits the requested country and category, up to ${maxResults}. Do not leave an organization out only because some fields are missing: set those fields to null and use verificationStatus "Needs Manual Review".`,
+      "officialWebsite must be the organization's own website. If the only URL is a news, directory, association or other third-party page, set officialWebsite to null and keep that page as officialSourceUrl.",
+      "Do not list the publisher of an article (news site, directory, blog) as an organization unless it fits the requested category itself.",
       "AI Summary must be no more than 120 words.",
     ],
     requestedContext: {
@@ -121,6 +125,8 @@ function buildPrompt({ country, category, treatmentKeyword, searchResults }) {
     allowedOrganizationTypes: [
       "Teaching Hospital",
       "Private Hospital",
+      "Private Clinic",
+      "Diagnostic Centre",
       "Cancer Center",
       "Medical Association",
       "University",
@@ -191,6 +197,7 @@ export async function analyzeOrganizationsWithOpenAi({
   country,
   category,
   treatmentKeyword,
+  maxResults = 10,
   apiKey,
 }) {
   const usefulResults = dedupeSearchResults(searchResults);
@@ -200,6 +207,7 @@ export async function analyzeOrganizationsWithOpenAi({
     country,
     category,
     treatmentKeyword,
+    maxResults,
     searchResults: usefulResults,
   });
 
@@ -230,6 +238,7 @@ export async function analyzeOrganizationsWithOpenAi({
               country,
               category,
               treatmentKeyword,
+              maxResults,
               searchResults: usefulResults,
             }),
           ),

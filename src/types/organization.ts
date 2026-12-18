@@ -11,6 +11,7 @@ export type OrganizationPriority = "low" | "medium" | "high";
 export type OrganizationCategory =
   | "Universities"
   | "Teaching Hospitals"
+  | "Private Hospitals & Clinics"
   | "Medical Associations"
   | "NGOs"
   | "Health Blogs"

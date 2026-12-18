@@ -43,6 +43,7 @@ type AuthorityDiscoveryProps = {
 
 const categories: OrganizationCategory[] = [
   "Teaching Hospitals",
+  "Private Hospitals & Clinics",
   "Medical Associations",
   "Universities",
   "NGOs",

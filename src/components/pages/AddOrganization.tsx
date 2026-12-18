@@ -43,6 +43,7 @@ export function AddOrganization({ onNavigate }: AddOrganizationProps) {
             <SelectField label="Category" defaultValue="Medical Associations">
               <option>Universities</option>
               <option>Teaching Hospitals</option>
+              <option>Private Hospitals &amp; Clinics</option>
               <option>Medical Associations</option>
               <option>NGOs</option>
               <option>Health Blogs</option>

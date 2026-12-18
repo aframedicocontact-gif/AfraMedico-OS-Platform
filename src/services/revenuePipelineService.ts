@@ -38,6 +38,7 @@ export type RevenuePipelineData = {
 
 const averageCaseValueByCategory: Record<string, number> = {
   "Teaching Hospitals": 12500,
+  "Private Hospitals & Clinics": 11000,
   "Medical Associations": 8500,
   Universities: 6500,
   NGOs: 7000,
@@ -63,6 +64,7 @@ function statusMultiplier(status: Organization["status"]) {
 
 function categoryReferralBase(category: string) {
   if (category === "Teaching Hospitals") return 18;
+  if (category === "Private Hospitals & Clinics") return 16;
   if (category === "Medical Associations") return 14;
   if (category === "NGOs") return 12;
   if (category === "Universities") return 8;

@@ -19,6 +19,14 @@ const authorityScoreProfiles: Record<OrganizationCategory, AuthorityScoreProfile
     partnershipPotential: "High",
     opportunityType: "Expert citation",
   },
+  "Private Hospitals & Clinics": {
+    authorityType: "Private Hospital or Clinic",
+    authorityScore: 80,
+    referralValue: "High",
+    backlinkValue: "Low",
+    partnershipPotential: "High",
+    opportunityType: "Partnership",
+  },
   "Medical Associations": {
     authorityType: "Medical Association",
     authorityScore: 90,

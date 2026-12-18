@@ -78,6 +78,13 @@ const categoryMap: Record<string, OrganizationCategory> = {
   hospital: "Teaching Hospitals",
   "teaching hospital": "Teaching Hospitals",
   "teaching hospitals": "Teaching Hospitals",
+  "private hospital": "Private Hospitals & Clinics",
+  "private hospitals": "Private Hospitals & Clinics",
+  clinic: "Private Hospitals & Clinics",
+  clinics: "Private Hospitals & Clinics",
+  "diagnostic centre": "Private Hospitals & Clinics",
+  "diagnostic center": "Private Hospitals & Clinics",
+  "private hospitals & clinics": "Private Hospitals & Clinics",
   university: "Universities",
   universities: "Universities",
 };

@@ -29,6 +29,7 @@ describe("partner prospect email templates", () => {
     expect(email.text).toContain("Dear Cardiocare Multispecialty Hospital team,");
     expect(email.text).toContain("hospitals and clinics in Nigeria");
     expect(email.text).toContain("+1 647 643 3599");
+    expect(email.text).toContain("Soheil Najafi Mehri\nFounder and CEO, AfraMedico");
     for (const body of [email.text, email.html]) {
       expect(body).not.toContain("Indeed");
       expect(body).not.toContain("Richmond Hill");

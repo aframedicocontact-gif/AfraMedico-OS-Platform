@@ -112,7 +112,7 @@ const templates: Record<PartnerProspectEmailTemplateType, TemplateDefinition> = 
 </div>
 <p>If you would prefer to talk first, simply reply to this email, or call or WhatsApp us on +1 647 643 3599 (toll-free +1 855 328 6065).</p>
 <p>Kind regards,</p>
-<p><strong>AfraMedico Partner Network</strong><br>International Patient Services</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico</p>
     `,
     textBody: `
 Dear {{full_name}} team,
@@ -134,8 +134,8 @@ If you would prefer to talk first, simply reply to this email, or call or WhatsA
 
 Kind regards,
 
-AfraMedico Partner Network
-International Patient Services
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
     `.trim(),
   },
   executive: {

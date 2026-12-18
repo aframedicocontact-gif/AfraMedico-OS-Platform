@@ -112,7 +112,7 @@ const orgHtml = `<p>Dear {{full_name}} team,</p>
 </div>
 <p>If you would prefer to talk first, simply reply to this email, or call or WhatsApp us on +1 647 643 3599 (toll-free +1 855 328 6065).</p>
 <p>Kind regards,</p>
-<p><strong>AfraMedico Partner Network</strong><br>International Patient Services</p>`;
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico</p>`;
 const orgText = `Dear {{full_name}} team,
 
 AfraMedico is an international patient coordination company. We help patients travel for treatment at our partner hospitals in Türkiye, Greece and Spain, and we manage the whole journey for them: a personal coordinator, visa and travel support, airport transfer, a hospital interpreter, and follow-up after the patient returns home.
@@ -132,8 +132,8 @@ If you would prefer to talk first, simply reply to this email, or call or WhatsA
 
 Kind regards,
 
-AfraMedico Partner Network
-International Patient Services`;
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico`;
 
 function renderEmail(prospect: Prospect) {
   if (isOrganizationProspect(prospect)) {

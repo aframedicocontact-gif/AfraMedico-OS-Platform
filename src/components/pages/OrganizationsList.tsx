@@ -59,6 +59,8 @@ const categories: OrganizationCategory[] = [
   "Health Blogs",
   "News Media",
   "Business Directories",
+  "Nursing Schools & Faculties",
+  "Nursing Associations & Councils",
 ];
 
 const statusLabels: Record<OrganizationStatus, string> = {

@@ -50,6 +50,8 @@ const categories: OrganizationCategory[] = [
   "News Media",
   "Health Blogs",
   "Business Directories",
+  "Nursing Schools & Faculties",
+  "Nursing Associations & Councils",
 ];
 const dataSources: AuthorityDiscoverySourceType[] = [
   "Verified Internal Database",

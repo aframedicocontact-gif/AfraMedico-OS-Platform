@@ -59,6 +59,22 @@ const authorityScoreProfiles: Record<OrganizationCategory, AuthorityScoreProfile
     partnershipPotential: "Medium",
     opportunityType: "Editorial mention",
   },
+  "Nursing Schools & Faculties": {
+    authorityType: "Nursing School or Faculty",
+    authorityScore: 82,
+    referralValue: "High",
+    backlinkValue: "High",
+    partnershipPotential: "High",
+    opportunityType: "Partnership",
+  },
+  "Nursing Associations & Councils": {
+    authorityType: "Nursing Association or Council",
+    authorityScore: 80,
+    referralValue: "High",
+    backlinkValue: "Medium",
+    partnershipPotential: "High",
+    opportunityType: "Partnership",
+  },
   "Business Directories": {
     authorityType: "Medical Directory",
     authorityScore: 70,

@@ -16,7 +16,9 @@ export type OrganizationCategory =
   | "NGOs"
   | "Health Blogs"
   | "News Media"
-  | "Business Directories";
+  | "Business Directories"
+  | "Nursing Schools & Faculties"
+  | "Nursing Associations & Councils";
 
 export type OpportunityType =
   | "Expert citation"

@@ -70,6 +70,7 @@ export function normalizePartnerProspectCampaignGroup(value: string) {
 
   if (!normalized) return "Standard Invitation";
   if (lowered.includes("do not contact") || lowered.includes("talent pool")) return doNotContactGroup;
+  if (lowered.includes("nurse")) return "Nurse Invitation";
   if (lowered.includes("vip") || lowered.includes("executive")) return "Executive Invitation";
   if (lowered.includes("priority") || lowered.includes("professional")) return "Professional Invitation";
   if (lowered.includes("standard")) return "Standard Invitation";

@@ -46,6 +46,7 @@ const campaignFilters = [
   "Executive Invitation",
   "Professional Invitation",
   "Standard Invitation",
+  "Nurse Invitation",
   "Talent Pool (Do Not Contact)",
 ];
 

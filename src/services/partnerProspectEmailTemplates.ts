@@ -36,7 +36,9 @@ function trackedApplicationUrl(prospect: PartnerProspect) {
   const params = new URLSearchParams({
     utm_source: "partner_invitation_email",
     utm_medium: "email",
-    utm_campaign: isOrganizationProspect(prospect) ? "hospital_partner_invitation" : "partner_invitation",
+    utm_campaign: isNurseProspect(prospect)
+      ? "nurse_partner_invitation"
+      : isOrganizationProspect(prospect) ? "hospital_partner_invitation" : "partner_invitation",
   });
   if (country) params.set("utm_content", country);
   return `${applicationUrl}?${params.toString()}`;
@@ -103,6 +105,69 @@ function htmlShell(title: string, previewText: string, body: string, organizatio
 }
 
 const templates: Record<PartnerProspectEmailTemplateType, TemplateDefinition> = {
+  nurse: {
+    subject: "From one nurse to another: an invitation to join AfraMedico's partner network",
+    previewText: "Help patients reach trusted care abroad, and earn alongside your nursing career.",
+    variablesUsed: ["full_name"],
+    htmlBody: `
+<p>Dear {{full_name}},</p>
+<p>I am writing to you as a fellow nurse. I have more than 30 years of experience in nursing, including 17 years in critical care units and 13 years in international patient case management and referral, and I know that patients and families come to nurses first, and trust them most.</p>
+<p>Many of those patients face long waiting lists, high costs, or treatments that are not available where they live. AfraMedico helps them reach accredited hospitals and modern treatment technologies in other countries, with a coordinator beside them from the first question to their follow-up at home.</p>
+<p>I would like to invite you to join our <strong>Global Referral Partner Network</strong> as an independent partner, alongside your current role. Whether you work at the bedside, teach, or train nursing students, you can:</p>
+<ul>
+<li><strong>Serve patients beyond your unit</strong>: point people who need it towards safe, accredited care and real treatment options.</li>
+<li><strong>Earn additional income</strong>: partners receive compensation for successful referrals, under clear written conditions. There are no targets and no fees to join.</li>
+<li><strong>Grow professionally</strong>: gain experience in international patient care and medical tourism, a growing specialty for nurses.</li>
+</ul>
+<p><strong>How we keep it transparent and ethical:</strong></p>
+<ul>
+<li>You refer only people who ask for help, and only with their knowledge and consent.</li>
+<li>You never use your employer's time, patient records, or confidential information for this work.</li>
+<li>You always identify yourself as an AfraMedico Referral Partner. You do not give medical advice outside your scope; our team and the treating doctors handle all clinical questions.</li>
+<li>How compensation works, and the conditions for it, are set out in writing before you start.</li>
+</ul>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Read about the role and apply (about 5 minutes)</a>
+</div>
+<p>If you have questions, simply reply to this email, or call or WhatsApp us at +1 647 643 3599 (toll-free +1 855 328 6065).</p>
+<p>With respect and appreciation,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico<br>Nurse, 30+ years in critical care and international patient case management</p>
+<p style="font-size:12px;color:#64748b;margin-top:28px;">You are receiving this one-time invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.</p>
+    `,
+    textBody: `
+Dear {{full_name}},
+
+I am writing to you as a fellow nurse. I have more than 30 years of experience in nursing, including 17 years in critical care units and 13 years in international patient case management and referral, and I know that patients and families come to nurses first, and trust them most.
+
+Many of those patients face long waiting lists, high costs, or treatments that are not available where they live. AfraMedico helps them reach accredited hospitals and modern treatment technologies in other countries, with a coordinator beside them from the first question to their follow-up at home.
+
+I would like to invite you to join our Global Referral Partner Network as an independent partner, alongside your current role. Whether you work at the bedside, teach, or train nursing students, you can:
+
+- Serve patients beyond your unit: point people who need it towards safe, accredited care and real treatment options.
+- Earn additional income: partners receive compensation for successful referrals, under clear written conditions. There are no targets and no fees to join.
+- Grow professionally: gain experience in international patient care and medical tourism, a growing specialty for nurses.
+
+How we keep it transparent and ethical:
+
+- You refer only people who ask for help, and only with their knowledge and consent.
+- You never use your employer's time, patient records, or confidential information for this work.
+- You always identify yourself as an AfraMedico Referral Partner. You do not give medical advice outside your scope; our team and the treating doctors handle all clinical questions.
+- How compensation works, and the conditions for it, are set out in writing before you start.
+
+Read about the role and apply (about 5 minutes):
+{{application_url}}
+
+If you have questions, simply reply to this email, or call or WhatsApp us at +1 647 643 3599 (toll-free +1 855 328 6065).
+
+With respect and appreciation,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
+Nurse, 30+ years in critical care and international patient case management
+
+You are receiving this one-time invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.
+    `.trim(),
+  },
   // Hospitals, clinics and other organisations found by Authority Discovery.
   // The other templates are written for Indeed job applicants and must never
   // reach an organisation.
@@ -315,11 +380,21 @@ International Patient Services
 export function getTemplateType(
   prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source">,
 ): PartnerProspectEmailTemplateType {
+  if (isNurseProspect(prospect)) return "nurse";
   if (isOrganizationProspect(prospect)) return "organization";
   const campaign = `${prospect.personalized_email_type || prospect.email_campaign_group || ""}`.toLowerCase();
   if (campaign.includes("executive")) return "executive";
   if (campaign.includes("professional")) return "professional";
   return "standard";
+}
+
+// Nurses (staff, faculty, clinical instructors) get their own invitation.
+// Checked before the organisation rule, because nurses found by Authority
+// Discovery would otherwise get the hospital email.
+export function isNurseProspect(
+  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group">,
+) {
+  return `${prospect.personalized_email_type || ""} ${prospect.email_campaign_group || ""}`.toLowerCase().includes("nurse");
 }
 
 export function isOrganizationProspect(
@@ -339,7 +414,7 @@ export function renderPartnerProspectEmail(prospect: PartnerProspect): PartnerPr
   return {
     subject,
     previewText,
-    html: htmlShell(subject, previewText, body, type === "organization"),
+    html: htmlShell(subject, previewText, body, type === "organization" || type === "nurse"),
     text: interpolate(template.textBody, prospect, false),
     variablesUsed: template.variablesUsed,
   };

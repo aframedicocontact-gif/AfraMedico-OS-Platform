@@ -45,6 +45,8 @@ const averageCaseValueByCategory: Record<string, number> = {
   "News Media": 4500,
   "Health Blogs": 3000,
   "Business Directories": 2500,
+  "Nursing Schools & Faculties": 6500,
+  "Nursing Associations & Councils": 6500,
 };
 
 function priorityMultiplier(priority: OrganizationPriority) {
@@ -68,6 +70,7 @@ function categoryReferralBase(category: string) {
   if (category === "Medical Associations") return 14;
   if (category === "NGOs") return 12;
   if (category === "Universities") return 8;
+  if (category.startsWith("Nursing")) return 12;
   if (category === "News Media") return 5;
   if (category === "Health Blogs") return 4;
   return 3;

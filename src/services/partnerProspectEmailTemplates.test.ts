@@ -15,6 +15,28 @@ function prospect(overrides: Partial<PartnerProspect>): PartnerProspect {
 }
 
 describe("partner prospect email templates", () => {
+  it("gives nurses the nurse invitation, even when found by Authority Discovery", () => {
+    const nurse = prospect({
+      full_name: "Grace Bello",
+      email_campaign_group: "Nurse Invitation",
+      personalized_email_type: "Nurse Invitation",
+      source: "Authority Discovery (web search)",
+    });
+    expect(getTemplateType(nurse)).toBe("nurse");
+    const email = renderPartnerProspectEmail(nurse);
+    expect(email.subject).toBe("From one nurse to another: an invitation to join AfraMedico's partner network");
+    expect(email.text).toContain("Dear Grace Bello,");
+    expect(email.text).toContain("Earn additional income");
+    expect(email.text).toContain("reply \"unsubscribe\"");
+    expect(email.text).toContain("Nurse, 30+ years in critical care and international patient case management");
+    expect(email.html).toContain("utm_campaign=nurse_partner_invitation&amp;utm_content=nigeria");
+    for (const body of [email.text, email.html]) {
+      expect(body).not.toContain("Indeed");
+      expect(body).not.toContain("Richmond Hill");
+      expect(body).not.toContain("416");
+    }
+  });
+
   it("gives organisations from Authority Discovery the hospital invitation", () => {
     const hospital = prospect({
       first_name: "Cardiocare Multispecialty Hospital team",

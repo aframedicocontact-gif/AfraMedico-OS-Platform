@@ -11,6 +11,7 @@ export type PartnerProspectCampaignGroup =
   | "Executive Invitation"
   | "Professional Invitation"
   | "Standard Invitation"
+  | "Nurse Invitation"
   | "Talent Pool (Do Not Contact)";
 
 export type PartnerProspect = {
@@ -81,7 +82,8 @@ export type PartnerProspectEmailTemplateType =
   | "executive"
   | "professional"
   | "standard"
-  | "organization";
+  | "organization"
+  | "nurse";
 
 export type PartnerProspectEmailRender = {
   subject: string;

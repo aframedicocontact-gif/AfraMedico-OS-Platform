@@ -14,6 +14,9 @@ const CATEGORY_SEARCH_TERMS = {
   "News Media": "health news medical journalist",
   "Health Blogs": "health blog patient stories",
   "Business Directories": "healthcare directory medical tourism directory",
+  // Nursing faculties and nurse bodies: each nurse can become a partner.
+  "Nursing Schools & Faculties": "school of nursing faculty of nursing nursing college nursing faculty staff",
+  "Nursing Associations & Councils": "nurses association nursing council nurses union",
 };
 
 function clean(value) {

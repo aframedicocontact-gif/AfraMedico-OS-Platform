@@ -73,7 +73,7 @@ const outreachStatuses: BacklinkOutreachStatus[] = [
 const backlinkStatuses: BacklinkStatus[] = ["Not Requested", "Requested", "Under Review", "Won", "Rejected", "Needs Follow-up"];
 const templateChannels: BacklinkTemplateChannel[] = ["Email", "LinkedIn", "Facebook", "Instagram", "Contact Form"];
 const workspaceTabs: WorkspaceTab[] = ["Overview", "Organizations", "Outreach Queue", "Templates", "Results", "Backlinks", "Partnerships"];
-const categories: OrganizationCategory[] = ["Universities", "Teaching Hospitals", "Private Hospitals & Clinics", "Medical Associations", "NGOs", "Health Blogs", "News Media", "Business Directories"];
+const categories: OrganizationCategory[] = ["Universities", "Teaching Hospitals", "Private Hospitals & Clinics", "Medical Associations", "NGOs", "Health Blogs", "News Media", "Business Directories", "Nursing Schools & Faculties", "Nursing Associations & Councils"];
 
 export function BacklinkCampaigns({
   organizations,

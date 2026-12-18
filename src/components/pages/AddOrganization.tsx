@@ -49,6 +49,8 @@ export function AddOrganization({ onNavigate }: AddOrganizationProps) {
               <option>Health Blogs</option>
               <option>News Media</option>
               <option>Business Directories</option>
+              <option>Nursing Schools &amp; Faculties</option>
+              <option>Nursing Associations &amp; Councils</option>
             </SelectField>
             <Field label="Website" placeholder="https://example.org" />
           </FormSection>

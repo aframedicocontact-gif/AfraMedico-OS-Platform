@@ -5,6 +5,7 @@ import {
   findContactLinks,
   isPublicHttpUrl,
   rankEmails,
+  websiteMatchesOrganization,
 } from "./contactEmailFinder.js";
 
 describe("isPublicHttpUrl", () => {
@@ -119,5 +120,33 @@ describe("enrichResultsWithEmails", () => {
     expect(results[1].email).toBe("hello@known.org");
     expect(results[2].email).toBeNull();
     expect(calls.some((url) => url.includes("known.org") || url.includes("127.0.0.1"))).toBe(false);
+  });
+});
+
+describe("websiteMatchesOrganization", () => {
+  it("accepts the organization's own site", () => {
+    expect(websiteMatchesOrganization("https://www.cardiocare.ng/", "Cardiocare")).toBe(true);
+    expect(websiteMatchesOrganization("https://uuth.gov.ng", "University of Uyo Teaching Hospital")).toBe(true);
+    expect(websiteMatchesOrganization("https://www.reddingtonhospital.com", "Reddington Hospital")).toBe(true);
+    expect(websiteMatchesOrganization("https://www.memorial.com.tr", "Memorial Şişli Hospital")).toBe(true);
+  });
+
+  it("rejects a third-party site the search cited", () => {
+    expect(websiteMatchesOrganization("https://world-heart-federation.org", "University of Uyo Teaching Hospital")).toBe(false);
+    expect(websiteMatchesOrganization("https://www.vanguardngr.com", "Lagos Heart Clinic")).toBe(false);
+  });
+
+  it("does not look up emails on a mismatched site", async () => {
+    const calls = [];
+    const fetchImpl = async (url) => {
+      calls.push(url);
+      return { ok: true, url, headers: { get: () => "text/html" }, text: async () => "info@world-heart-federation.org" };
+    };
+    const { results } = await enrichResultsWithEmails(
+      [{ name: "University of Uyo Teaching Hospital", website: "https://world-heart-federation.org", email: null }],
+      { fetchImpl },
+    );
+    expect(results[0].email).toBeNull();
+    expect(calls).toEqual([]);
   });
 });

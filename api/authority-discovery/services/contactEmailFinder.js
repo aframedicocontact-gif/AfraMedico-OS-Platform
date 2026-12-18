@@ -218,12 +218,58 @@ export async function findEmailsForWebsite(website, { fetchImpl = fetch, timeout
   };
 }
 
+const NAME_STOPWORDS = new Set(["of", "the", "and", "for", "de", "la", "le", "du", "&"]);
+const GENERIC_NAME_WORDS = new Set([
+  "hospital", "hospitals", "clinic", "clinics", "medical", "health", "healthcare", "centre", "center",
+  "university", "teaching", "specialist", "general", "international", "limited", "ltd", "group", "care",
+]);
+
+// True when the website looks like the organization's own site, not a news,
+// directory or association page the search happened to cite. Uses distinctive
+// name words (e.g. "cardiocare") or the initials (e.g. "uuth").
+export function websiteMatchesOrganization(website, name) {
+  if (!website || !name) return false;
+  let host;
+  try {
+    host = new URL(website).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return false;
+  }
+  const label = host.split(".").slice(0, -1).join("").replace(/[^a-z0-9]/g, "");
+  const words = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word && !NAME_STOPWORDS.has(word));
+  if (!label || words.length === 0) return false;
+
+  const distinctive = words.filter((word) => word.length >= 4 && !GENERIC_NAME_WORDS.has(word));
+  if (distinctive.some((word) => label.includes(word))) return true;
+
+  const initials = words.map((word) => word[0]).join("");
+  if (initials.length >= 2 && label.includes(initials)) return true;
+
+  // Names made only of generic words ("General Hospital Lagos" -> "generalhospitallagos")
+  const joined = words.join("");
+  return joined.length >= 6 && label.includes(joined.slice(0, 12));
+}
+
+function canEnrich(result) {
+  return (
+    !result.email &&
+    result.website &&
+    isPublicHttpUrl(result.website) &&
+    websiteMatchesOrganization(result.website, result.name)
+  );
+}
+
 // Adds email / emailSource / otherEmails to results that have a website but
 // no email yet. Works on at most `maxSites` distinct sites, in parallel.
 export async function enrichResultsWithEmails(results, { fetchImpl = fetch, maxSites = 12, timeoutMs = 4000 } = {}) {
   const byOrigin = new Map();
   for (const result of results) {
-    if (result.email || !result.website || !isPublicHttpUrl(result.website)) continue;
+    if (!canEnrich(result)) continue;
     const origin = new URL(result.website).origin;
     if (!byOrigin.has(origin) && byOrigin.size < maxSites) byOrigin.set(origin, null);
   }
@@ -236,7 +282,7 @@ export async function enrichResultsWithEmails(results, { fetchImpl = fetch, maxS
 
   let enrichedCount = 0;
   const enriched = results.map((result) => {
-    if (result.email || !result.website || !isPublicHttpUrl(result.website)) return result;
+    if (!canEnrich(result)) return result;
     const found = byOrigin.get(new URL(result.website).origin);
     if (!found || found.emails.length === 0) return result;
     enrichedCount += 1;

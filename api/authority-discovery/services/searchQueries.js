@@ -1,3 +1,5 @@
+import { isPublicHttpUrl, websiteMatchesOrganization } from "./contactEmailFinder.js";
+
 // Builds a few search angles for one discovery request. Works the same for
 // every country and category: the user's own text, the category written as
 // plain search words, and a contact-focused angle that tends to surface the
@@ -54,4 +56,31 @@ export function mergeSearchResults(resultLists) {
     }
   }
   return merged;
+}
+
+// For organisations found only through a directory or news page, searches for
+// their own website by name and keeps the first result whose address matches
+// the name. The email lookup then runs on that site. Same for every country.
+export async function findOwnWebsites(results, { country, search, maxLookups = 6 }) {
+  let lookups = 0;
+  let found = 0;
+  const updated = await Promise.all(
+    results.map(async (result) => {
+      if (result.website || result.email || !result.name || lookups >= maxLookups) return result;
+      lookups += 1;
+      try {
+        const hits = await search(`${result.name} ${clean(country)} official website contact`);
+        const own = (hits || []).find(
+          (hit) => hit?.url && isPublicHttpUrl(hit.url) && websiteMatchesOrganization(hit.url, result.name),
+        );
+        if (!own) return result;
+        found += 1;
+        const origin = new URL(own.url).origin;
+        return { ...result, website: `${origin}/` };
+      } catch {
+        return result;
+      }
+    }),
+  );
+  return { results: updated, lookups, found };
 }

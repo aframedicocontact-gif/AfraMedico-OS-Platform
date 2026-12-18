@@ -1,7 +1,7 @@
 import { analyzeOrganizationsWithOpenAi } from "./services/openaiOrganizationAnalysisService.js";
 import { requireStaff } from "../_lib/requireStaff.js";
 import { enrichResultsWithEmails, websiteMatchesOrganization } from "./services/contactEmailFinder.js";
-import { buildSearchQueries, mergeSearchResults } from "./services/searchQueries.js";
+import { buildSearchQueries, findOwnWebsites, mergeSearchResults } from "./services/searchQueries.js";
 
 const configuredSearchProvider = "tavily";
 const configuredAiProvider = "openai";
@@ -99,6 +99,8 @@ function buildDiagnostics(overrides = {}) {
     fallbackUsed: false,
     searchQueriesRun: 0,
     thirdPartyWebsitesCleared: 0,
+    ownWebsiteLookups: 0,
+    ownWebsitesFound: 0,
     emailSitesChecked: 0,
     emailsFoundOnWebsites: 0,
     errorCode: null,
@@ -261,6 +263,20 @@ export default async function handler(request, response) {
       };
     });
 
+    let ownWebsiteLookups = 0;
+    let ownWebsitesFound = 0;
+    try {
+      const lookup = await findOwnWebsites(results, {
+        country,
+        search: (searchQuery) => runTavilySearch({ query: searchQuery, maxResults: 5, apiKey: tavilyApiKey }),
+      });
+      results = lookup.results;
+      ownWebsiteLookups = lookup.lookups;
+      ownWebsitesFound = lookup.found;
+    } catch (error) {
+      console.warn("Authority discovery website lookup failed:", error instanceof Error ? error.message : "Unknown error");
+    }
+
     let emailSitesChecked = 0;
     let emailsFoundOnWebsites = 0;
     try {
@@ -282,6 +298,8 @@ export default async function handler(request, response) {
       openAiResultsCount,
       fallbackUsed,
       thirdPartyWebsitesCleared,
+      ownWebsiteLookups,
+      ownWebsitesFound,
       emailSitesChecked,
       emailsFoundOnWebsites,
       errorCode: fallbackUsed ? (openAiEnabled ? "OPENAI_FALLBACK_USED" : "OPENAI_NOT_CONFIGURED") : null,

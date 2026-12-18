@@ -86,6 +86,8 @@ export type AuthorityDiscoveryDiagnostics = {
   fallbackUsed?: boolean;
   searchQueriesRun?: number;
   thirdPartyWebsitesCleared?: number;
+  ownWebsiteLookups?: number;
+  ownWebsitesFound?: number;
   emailSitesChecked?: number;
   emailsFoundOnWebsites?: number;
   errorCode?: string | null;

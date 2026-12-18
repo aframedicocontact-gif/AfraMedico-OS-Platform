@@ -246,6 +246,9 @@ export function websiteMatchesOrganization(website, name) {
 
   const distinctive = words.filter((word) => word.length >= 4 && !GENERIC_NAME_WORDS.has(word));
   if (distinctive.some((word) => label.includes(word))) return true;
+  // Short first words ("Eko Hospitals" -> ekohospital.com) count when the
+  // address starts with them.
+  if (words[0].length === 3 && !GENERIC_NAME_WORDS.has(words[0]) && label.startsWith(words[0])) return true;
 
   const initials = words.map((word) => word[0]).join("");
   if (initials.length >= 3 && label.includes(initials)) return true;

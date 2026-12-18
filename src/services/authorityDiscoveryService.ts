@@ -275,15 +275,6 @@ class AuthorityDiscoveryProviderError extends Error {
 let lastAuthorityDiscoveryDiagnostics: AuthorityDiscoveryDiagnostics | null = null;
 let lastAuthorityDiscoveryWarning = "";
 
-function getWebsiteFromUrl(value: string) {
-  try {
-    const parsed = new URL(value);
-    return `${parsed.protocol}//${parsed.hostname}`;
-  } catch {
-    return "";
-  }
-}
-
 async function tavilyWebSearch(parameters: AuthorityDiscoveryParameters) {
   const query = [
     parameters.searchText,
@@ -324,7 +315,9 @@ async function tavilyWebSearch(parameters: AuthorityDiscoveryParameters) {
     .map((result, index) => {
       const category = normalizeCategory(result.category || parameters.category);
       const sourceUrl = result.sourceUrl || result.website || "";
-      const website = result.website || getWebsiteFromUrl(sourceUrl);
+      // No fallback to the source page: when the server found no own website,
+      // the field stays empty instead of showing a directory or news site.
+      const website = result.website || "";
 
       return {
         id: `tavily-${slugify(result.name || "organization")}-${index + 1}`,

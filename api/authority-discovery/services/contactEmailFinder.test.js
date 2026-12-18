@@ -163,3 +163,10 @@ describe("websiteMatchesOrganization with directory sites", () => {
     expect(websiteMatchesOrganization("https://www.royalheart.com.ng/", "Royal Heart Specialist Hospital")).toBe(true);
   });
 });
+
+describe("websiteMatchesOrganization with short names", () => {
+  it("accepts a 3-letter first word at the start of the address", () => {
+    expect(websiteMatchesOrganization("https://www.ekohospital.com/", "Eko Hospitals")).toBe(true);
+    expect(websiteMatchesOrganization("https://infoguidenigeria.com", "Eko Hospitals")).toBe(false);
+  });
+});

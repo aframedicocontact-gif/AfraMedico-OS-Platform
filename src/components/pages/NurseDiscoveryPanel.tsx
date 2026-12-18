@@ -1,11 +1,14 @@
-import { Loader2, Stethoscope, UserPlus } from "lucide-react";
+import { Loader2, Sparkles, Stethoscope, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   addNursesToProspects,
   crawlNursingWebsite,
   type NurseWithInstitution,
 } from "../../services/nurseDiscoveryService";
+import { runAuthorityDiscovery } from "../../services/authorityDiscoveryService";
+import type { OrganizationCategory } from "../../types/organization";
 import { ExternalFieldLink } from "../common/ExternalFieldLink";
+import { Select } from "../ui/select";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -31,6 +34,28 @@ type NurseDiscoveryPanelProps = {
 
 type Message = { tone: "success" | "error" | "info"; text: string };
 
+const AUTO_SOURCES: { label: string; category: OrganizationCategory }[] = [
+  { label: "Nursing schools & faculties", category: "Nursing Schools & Faculties" },
+  { label: "Teaching hospitals", category: "Teaching Hospitals" },
+];
+
+// Websites that list many schools (directories, news) are not the school itself.
+const DIRECTORY_HOSTS = /(myschool|schoolgist|nigerianfinder|wikipedia|facebook|linkedin|instagram|twitter|x\.com|youtube|google|naija|blogspot|wordpress\.com|medium\.com)/i;
+
+function usableWebsite(value: string) {
+  const website = value.trim();
+  if (!website || website.toLowerCase() === "not found") return "";
+  if (DIRECTORY_HOSTS.test(website)) return "";
+  return website;
+}
+
+// Runs async work over a list, a few at a time.
+async function runInBatches<T>(items: T[], size: number, worker: (item: T, index: number) => Promise<void>) {
+  for (let start = 0; start < items.length; start += size) {
+    await Promise.all(items.slice(start, start + size).map((item, offset) => worker(item, start + offset)));
+  }
+}
+
 export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPartnerAcquisition }: NurseDiscoveryPanelProps) {
   const [url, setUrl] = useState("");
   const [institution, setInstitution] = useState("");
@@ -41,6 +66,9 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
   const [crawlProgress, setCrawlProgress] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [autoCountry, setAutoCountry] = useState(defaultCountry);
+  const [autoCategory, setAutoCategory] = useState<OrganizationCategory>("Nursing Schools & Faculties");
+  const [autoLimit, setAutoLimit] = useState(20);
 
   const selectedNurses = useMemo(
     () => nurses.filter((nurse) => selectedEmails.includes(nurse.email)),
@@ -59,32 +87,86 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
     });
   }
 
-  async function crawlTargets(targets: NurseCrawlTarget[]) {
+  async function crawlTargets(targets: NurseCrawlTarget[], intro: Message[] = []) {
     setIsCrawling(true);
-    setMessages([]);
-    const notes: Message[] = [];
-    for (const [index, target] of targets.entries()) {
-      setCrawlProgress(`Crawling ${index + 1} of ${targets.length}: ${target.name || target.website}`);
+    setMessages(intro);
+    const notes: Message[] = [...intro];
+    let done = 0;
+    let totalPeople = 0;
+    setCrawlProgress(`Searching ${targets.length} websites for nurses (0 done)`);
+    await runInBatches(targets, 3, async (target) => {
       const response = await crawlNursingWebsite({
         url: target.website,
         institution: target.name,
         country: target.country,
       });
+      done += 1;
       if (response.error || !response.data) {
         notes.push({ tone: "error", text: `${target.name || target.website}: ${response.error ?? "crawl failed."}` });
-        continue;
+      } else {
+        const { people, pagesVisited, institution: foundInstitution, warning } = response.data;
+        const name = target.name || foundInstitution || target.website;
+        totalPeople += people.length;
+        mergeFound(people.map((person) => ({ ...person, institution: name, country: target.country })));
+        notes.push({
+          tone: people.length ? "success" : "info",
+          text: `${name}: ${people.length} people found on ${pagesVisited.length} pages checked.${warning ? ` ${warning}` : ""}`,
+        });
       }
-      const { people, pagesVisited, institution: foundInstitution, warning } = response.data;
-      const name = target.name || foundInstitution || target.website;
-      mergeFound(people.map((person) => ({ ...person, institution: name, country: target.country })));
-      notes.push({
-        tone: people.length ? "success" : "info",
-        text: `${name}: ${people.length} people found on ${pagesVisited.length} pages checked.${warning ? ` ${warning}` : ""}`,
-      });
+      setCrawlProgress(`Searching ${targets.length} websites for nurses (${done} done, ${totalPeople} people so far)`);
+      setMessages([...notes]);
+    });
+    if (targets.length > 1) {
+      notes.unshift({ tone: totalPeople ? "success" : "info", text: `Finished: ${totalPeople} people found across ${targets.length} websites.` });
     }
     setMessages(notes);
     setCrawlProgress("");
     setIsCrawling(false);
+  }
+
+  // One click: find the institutions with the live web search, then crawl
+  // each institution's own website for its nurses.
+  async function findAutomatically() {
+    setIsCrawling(true);
+    setMessages([]);
+    setCrawlProgress(`Finding ${autoCategory.toLowerCase()} in ${autoCountry} with the live web search...`);
+    const discovery = await runAuthorityDiscovery({
+      searchText: "",
+      country: autoCountry,
+      category: autoCategory,
+      treatmentKeyword: "",
+      maximumResults: autoLimit,
+      sourceType: "Live AI Web Search (Tavily + OpenAI)",
+    });
+    const seenHosts = new Set<string>();
+    const targets: NurseCrawlTarget[] = [];
+    for (const result of discovery.results) {
+      const website = usableWebsite(result.website) || usableWebsite(result.sourceUrl ?? "");
+      if (!website) continue;
+      let host = website;
+      try {
+        host = new URL(website.startsWith("http") ? website : `https://${website}`).hostname.replace(/^www\./, "");
+      } catch {
+        continue;
+      }
+      if (seenHosts.has(host)) continue;
+      seenHosts.add(host);
+      targets.push({ name: result.organization, website, country: autoCountry });
+    }
+    if (targets.length === 0) {
+      setMessages([
+        {
+          tone: "error",
+          text: discovery.errorMessage || `No institution websites were found for ${autoCountry}. Try again or switch the type.`,
+        },
+      ]);
+      setCrawlProgress("");
+      setIsCrawling(false);
+      return;
+    }
+    await crawlTargets(targets, [
+      { tone: "info", text: `Found ${targets.length} institutions in ${autoCountry}. Now searching each website for its nurses.` },
+    ]);
   }
 
   async function handleAdd() {
@@ -126,6 +208,46 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
           with the email the institution publishes for them. Free: no Tavily or OpenAI credit is used. Nothing is saved
           or emailed until you add the people you choose.
         </p>
+        <div className="space-y-3 rounded-md border border-emerald-200 bg-emerald-50/60 p-3">
+          <p className="text-sm font-medium text-emerald-950">
+            Automatic: choose a country and the system finds the institutions and then their nurses.
+          </p>
+          <div className="grid gap-3 md:grid-cols-[1.2fr_1.5fr_0.8fr_auto] md:items-end">
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Country</span>
+              <Input value={autoCountry} onChange={(event) => setAutoCountry(event.target.value)} />
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Where to look</span>
+              <Select value={autoCategory} onChange={(event) => setAutoCategory(event.target.value as OrganizationCategory)}>
+                {AUTO_SOURCES.map((source) => (
+                  <option key={source.category} value={source.category}>
+                    {source.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Institutions</span>
+              <Select value={String(autoLimit)} onChange={(event) => setAutoLimit(Number(event.target.value))}>
+                {[10, 20, 30, 50].map((count) => (
+                  <option key={count} value={count}>
+                    up to {count}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <Button disabled={!autoCountry.trim() || isCrawling} type="button" onClick={() => void findAutomatically()}>
+              {isCrawling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              Find institutions and nurses
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Uses one live web search (Tavily + OpenAI credit, same as a normal Discovery search). Searching each website for
+            nurses is free. Takes a few minutes; keep this page open.
+          </p>
+        </div>
+        <p className="text-sm font-medium">Or search one website you already know:</p>
         <div className="grid gap-3 md:grid-cols-[2fr_1.5fr_1fr_auto] md:items-end">
           <label className="space-y-1 text-sm">
             <span className="font-medium">Website or staff page</span>
@@ -161,7 +283,7 @@ export function NurseDiscoveryPanel({ selectedTargets, defaultCountry, onOpenPar
         {crawlProgress ? (
           <div className="flex items-center gap-2 text-sm text-emerald-900">
             <Loader2 className="h-4 w-4 animate-spin" />
-            {crawlProgress} (up to a minute per website)
+            {crawlProgress}
           </div>
         ) : null}
         {messages.map((message, index) => (

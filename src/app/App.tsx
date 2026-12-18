@@ -3,6 +3,8 @@ import { AppShell } from "../components/layout/AppShell";
 import type { UnifiedCaseContext } from "../components/context/UnifiedPatientContext";
 import { AddLead } from "../components/pages/AddLead";
 import { AddOrganization } from "../components/pages/AddOrganization";
+import { getSampleDataLevel } from "./sampleData";
+import { SampleDataBanner } from "../components/layout/SampleDataBanner";
 import { pathToView, viewToPath } from "./routes";
 import { AuthorityDiscovery } from "../components/pages/AuthorityDiscovery";
 import { BacklinkCampaigns } from "../components/pages/BacklinkCampaigns";
@@ -452,6 +454,7 @@ export function App() {
       onNavigate={navigate}
       onSignOut={handleSignOut}
     >
+      <SampleDataBanner level={getSampleDataLevel(view)} />
       {view.name === "dashboard" ? (
         <MissionControl
           leads={leads}

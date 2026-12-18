@@ -135,3 +135,18 @@ function encodeCf(email) {
     [...email].map((character) => (character.charCodeAt(0) ^ key).toString(16).padStart(2, "0")).join("")
   );
 }
+
+describe("junk names", () => {
+  it("ignores button labels, organisations and hospital acronyms as names", () => {
+    const html = `<h1>Department of Nursing Staff</h1>
+      <div><h3>Call Ojo</h3><p>Senior Lecturer</p><a href="mailto:ojo.call@example.edu.ng">Email</a></div>
+      <div><h3>Care City</h3><p>Registered Nurse</p><p>carecity@outlook.com</p></div>
+      <div><p>oauthc.ileife@yahoo.com</p></div>
+      <div><h3>Dr. Ruth Bello</h3><p>Lecturer I</p><p>ruth.bello@example.edu.ng</p></div>`;
+    const names = extractPeopleFromHtml(html, "https://example.edu.ng/nursing/staff").map((person) => person.fullName);
+    expect(names).not.toContain("Call Ojo");
+    expect(names).not.toContain("Care City");
+    expect(names).not.toContain("Oauthc Ileife");
+    expect(names).toContain("Dr. Ruth Bello");
+  });
+});

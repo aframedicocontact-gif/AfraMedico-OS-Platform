@@ -40,6 +40,9 @@ const NOT_NAME_WORDS = new Set(
     "instructor", "tutor", "clinical", "assistant", "associate", "reader", "matron", "educator", "officer", "manager",
     "supervisor", "demonstrator", "principal", "fellow", "research", "lecturers", "professors", "emeritus", "visiting",
     "adjunct", "technologist", "midwife", "registered", "graduate", "postgraduate", "undergraduate", "student", "students",
+    // button labels and organisation words ("Call Ojo", "Care City", "Majesty Global Foundation")
+    "call", "mail", "message", "whatsapp", "send", "foundation", "global", "city", "care", "services", "service",
+    "limited", "ltd", "international", "group", "team", "hub", "agency", "consult", "consulting", "ministry", "state",
   ],
 );
 
@@ -149,7 +152,9 @@ export function nameFromEmail(email) {
   if (parts.length < 2 || parts.length > 3) return null;
   // "dean.education@", "vc.unn@", "unn.consult@" are offices, not people.
   const domainLabels = new Set(email.split("@")[1].toLowerCase().split("."));
-  if (parts.some((part) => OFFICE_WORDS.has(part) || domainLabels.has(part) || part.length > 12)) return null;
+  if (parts.some((part) => OFFICE_WORDS.has(part) || NOT_NAME_WORDS.has(part) || domainLabels.has(part) || part.length > 12)) return null;
+  // Teaching-hospital acronyms such as "oauthc", "luth", "unth" are not names.
+  if (parts.some((part) => part !== "ruth" && /^[a-z]{1,4}uthc?$/.test(part))) return null;
   return parts.map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
 }
 

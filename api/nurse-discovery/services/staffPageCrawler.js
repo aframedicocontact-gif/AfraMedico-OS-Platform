@@ -22,7 +22,7 @@ const NURSING_WORDS = /nurs|midwi/i;
 // Support staff and other departments listed on a nursing site: kept in the
 // list but not pre-selected, unless the role itself mentions nursing.
 const NON_NURSING_ROLE =
-  /office (assistant|secretary)|typist|computer operator|clerk|librar|accountant|cashier|store ?keeper|driver|security|guard|cleaner|peon|\bmlss\b|administrative|\bict\b|anatomy|biochemistry|physiology|pharmacology|microbiology|pathology|forensic|community medicine/i;
+  /office (assistant|secretary)|typist|computer operator|clerk|librar|accountant|cashier|store ?keeper|driver|security|guard|cleaner|peon|\bmlss\b|administrative|\bict\b|\bit officer|engineer|purchase|procurement|anatomy|biochemistry|physiology|pharmacology|microbiology|pathology|forensic|community medicine/i;
 const SKIP_LINK_WORDS = /login|signin|sign-in|apply|admission|news|event|calendar|gallery|video|\.pdf$|\.docx?$|\.jpe?g$|\.png$/i;
 
 // Mailboxes that belong to an office, not a person.

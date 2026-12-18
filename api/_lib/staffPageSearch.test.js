@@ -36,3 +36,25 @@ describe("staff page search", () => {
     expect(institutionFromTitle("", "ui.edu.ng")).toBe("ui.edu.ng");
   });
 });
+
+describe("country filter", () => {
+  it("skips other countries' websites and journals, keeps generic hosts", () => {
+    const pages = rankStaffPages(
+      [
+        { url: "https://bsmmu.edu.bd/nursing/faculty", title: "Faculty of Nursing staff", content: "email" },
+        { url: "https://ngiguwahati.ac.in/nursing/faculty", title: "Nursing faculty", content: "email" },
+        { url: "https://matjournals.com/editorial-board", title: "Nursing staff board", content: "email" },
+        { url: "https://tmssnursing.org/staff", title: "Nursing college staff", content: "email" },
+      ],
+      { country: "Bangladesh" },
+    );
+    expect(pages.map((page) => page.host)).toEqual(["bsmmu.edu.bd", "tmssnursing.org"]);
+  });
+
+  it("does nothing for a country it does not know", () => {
+    const pages = rankStaffPages([{ url: "https://rguhs.ac.in/nursing/staff", title: "Nursing staff", content: "" }], {
+      country: "Atlantis",
+    });
+    expect(pages).toHaveLength(1);
+  });
+});

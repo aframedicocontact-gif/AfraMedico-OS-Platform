@@ -11,6 +11,39 @@ const EMAIL_HINT = /@|e-?mail/i;
 const NOT_INSTITUTION_HOSTS =
   /(^|\.)(myschool|schoolgist|nigerianfinder|wikipedia|facebook|linkedin|instagram|twitter|x|youtube|google|blogspot|medium|researchgate|academia|scribd|pinterest|tiktok|indeed|glassdoor|jobberman|naijanews|legit|punchng|vanguardngr|guardian|premiumtimesng|thecable|edugist|myschoolgist|allschoolsforms|nairaland|ngscholars|campusbiz|scholarsworld|universitiesinnigeria|nigeriaschools)\./i;
 
+// Journals and publishers list authors from many countries, not one
+// institution's staff.
+const PUBLISHER_HOST = /journal|publish|press|proceedings|conference/i;
+
+// Country names to their internet country code, so a search for one country
+// skips websites that clearly belong to another (e.g. ".ac.in" for India when
+// the target is Bangladesh). Generic hosts (.com, .org, .edu) are kept, and any
+// email address on the page is fine: people often use personal mailboxes.
+const COUNTRY_CODES = {
+  afghanistan: "af", algeria: "dz", argentina: "ar", australia: "au", bangladesh: "bd", bhutan: "bt",
+  botswana: "bw", brazil: "br", cameroon: "cm", canada: "ca", china: "cn", egypt: "eg", ethiopia: "et",
+  ghana: "gh", india: "in", indonesia: "id", iraq: "iq", jordan: "jo", kenya: "ke", kuwait: "kw",
+  lebanon: "lb", liberia: "lr", malawi: "mw", malaysia: "my", morocco: "ma", mozambique: "mz",
+  myanmar: "mm", nepal: "np", nigeria: "ng", oman: "om", pakistan: "pk", philippines: "ph", qatar: "qa",
+  rwanda: "rw", "saudi arabia": "sa", senegal: "sn", "sierra leone": "sl", singapore: "sg",
+  "south africa": "za", "sri lanka": "lk", sudan: "sd", tanzania: "tz", thailand: "th", tunisia: "tn",
+  turkey: "tr", uganda: "ug", "united arab emirates": "ae", uae: "ae", "united kingdom": "uk", uk: "uk",
+  vietnam: "vn", yemen: "ye", zambia: "zm", zimbabwe: "zw",
+};
+const KNOWN_CODES = new Set(Object.values(COUNTRY_CODES));
+
+export function countryCode(country) {
+  return COUNTRY_CODES[String(country || "").trim().toLowerCase()] || "";
+}
+
+// True when the host ends in another country's code (".ac.in", ".edu.pk", ".in").
+export function isOtherCountryHost(host, country) {
+  const wanted = countryCode(country);
+  if (!wanted) return false;
+  const tld = String(host || "").split(".").pop();
+  return KNOWN_CODES.has(tld) && tld !== wanted;
+}
+
 const FILE_EXTENSION = /\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|zip)(\?|$)/i;
 
 export function buildStaffPageQueries(country, target = "schools") {
@@ -43,14 +76,15 @@ function hostOf(url) {
 
 // Turns raw search results into crawl targets: own-institution pages only,
 // nursing staff pages first, at most `perHost` pages per website.
-export function rankStaffPages(results, { perHost = 2, limit = 30 } = {}) {
+export function rankStaffPages(results, { perHost = 2, limit = 30, country = "" } = {}) {
   const seenUrls = new Set();
   const scored = [];
   for (const result of results || []) {
     const url = typeof result?.url === "string" ? result.url.trim() : "";
     if (!/^https?:\/\//i.test(url) || FILE_EXTENSION.test(url)) continue;
     const host = hostOf(url);
-    if (!host || NOT_INSTITUTION_HOSTS.test(`.${host}`)) continue;
+    if (!host || NOT_INSTITUTION_HOSTS.test(`.${host}`) || PUBLISHER_HOST.test(host)) continue;
+    if (isOtherCountryHost(host, country)) continue;
     const key = url.replace(/#.*$/, "").replace(/\/$/, "").toLowerCase();
     if (seenUrls.has(key)) continue;
     seenUrls.add(key);

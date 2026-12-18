@@ -80,7 +80,7 @@ async function handleFindPages(body, response) {
     return response.status(502).json({ error: "The web search failed. Try again in a minute." });
   }
 
-  const pages = rankStaffPages(results, { limit }).map((page) => ({
+  const pages = rankStaffPages(results, { limit, country }).map((page) => ({
     url: page.url,
     title: page.title,
     institution: institutionFromTitle(page.title, page.host),

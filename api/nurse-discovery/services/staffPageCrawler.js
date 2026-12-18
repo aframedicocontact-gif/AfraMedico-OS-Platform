@@ -19,6 +19,10 @@ const HAS_EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,24}/i;
 const STAFF_LINK_WORDS =
   /staff|faculty|people|directory|academic|lecturer|our-team|team|members|personnel|profiles?|experts|instructors|tutors|nurses|who-we-are/i;
 const NURSING_WORDS = /nurs|midwi/i;
+// Support staff and other departments listed on a nursing site: kept in the
+// list but not pre-selected, unless the role itself mentions nursing.
+const NON_NURSING_ROLE =
+  /office (assistant|secretary)|typist|computer operator|clerk|librar|accountant|cashier|store ?keeper|driver|security|guard|cleaner|peon|\bmlss\b|administrative|\bict\b|anatomy|biochemistry|physiology|pharmacology|microbiology|pathology|forensic|community medicine/i;
 const SKIP_LINK_WORDS = /login|signin|sign-in|apply|admission|news|event|calendar|gallery|video|\.pdf$|\.docx?$|\.jpe?g$|\.png$/i;
 
 // Mailboxes that belong to an office, not a person.
@@ -248,7 +252,8 @@ export function extractPeopleFromHtml(html, pageUrl, { pageTitle = "" } = {}) {
       // Pre-select only when the email looks personal (matches the name);
       // shared boxes like "fbms@" stay unticked for a manual check.
       const personalEmail = nameMatchesEmail(person.name, localPart);
-      const nursingRelevant = personalEmail && (pageIsNursing || NURSING_WORDS.test(role));
+      const otherRole = NON_NURSING_ROLE.test(role) && !NURSING_WORDS.test(role);
+      const nursingRelevant = personalEmail && !otherRole && (pageIsNursing || NURSING_WORDS.test(role));
       people.set(email, {
         fullName: [person.honorific, person.name].filter(Boolean).join(" "),
         firstName: nameParts[0],

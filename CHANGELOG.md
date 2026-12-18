@@ -10,6 +10,42 @@ This file captures the history of the product at a high level. Detailed technica
 
 ---
 
+## Version 0.2.0
+
+### Live Partner Network and Hardening Release
+
+Date: 2026-12-17
+
+### Summary
+
+Covers the work since 0.1.0: the partner network, agreements and partner portal went live on Supabase, lead management and the partner acquisition pipeline were added, and on 2026-12-17 the platform was handed over from Codex to Claude and hardened.
+
+### Live on Supabase (2026-07)
+
+- Referral partner network intake, activation emails, and an isolated partner portal.
+- Partner agreements with bilateral e-signatures and executed PDFs.
+- Partner patient referrals that create leads.
+- Lead management with activities.
+- Partner acquisition pipeline with test and invitation emails (Resend).
+- Campaign CSV import and export.
+
+### Security and reliability (2026-12-17)
+
+- Deployed edge function code synced into the repository.
+- Paid AI routes (OpenAI, Tavily) require a signed-in staff session.
+- The Supabase session refreshes instead of signing staff out after an hour.
+- Only organization administrators can send partner invitations; test emails go only to the caller or AfraMedico addresses.
+- The app fails closed when Supabase configuration is missing.
+- Send Test works when every prospect has already been invited.
+
+### Platform
+
+- Every staff page has its own URL, so pages can be linked, bookmarked and refreshed.
+- Pages that still show bundled sample data carry a "Sample data" or "Partly sample data" banner. Clinical, Medical Review, Referral Protection, Operations, Provider Network, Finance and Authority CRM have no real records yet.
+- CI (GitHub Actions "Validate") runs on main: TypeScript lint, Vitest tests, build.
+
+---
+
 ## Version 0.1.0
 
 ### Enterprise Foundation Release

@@ -42,13 +42,13 @@ export async function findNursingStaffPages(input: {
 }): Promise<ServiceResult<NursingStaffPage[]>> {
   const token = await getValidAccessToken();
   try {
-    const response = await fetch("/api/nurse-discovery/find-pages", {
+    const response = await fetch("/api/nurse-discovery/crawl", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ action: "find-pages", ...input }),
     });
     const payload = (await response.json().catch(() => ({}))) as { pages?: NursingStaffPage[]; error?: string };
     if (!response.ok) return { data: null, error: payload.error || "The web search failed." };

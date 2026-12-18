@@ -630,13 +630,19 @@ async function handleSendInvitationsRequest(
     const isTalentPool = normalizeCampaignGroup(prospect.email_campaign_group) === "talent_pool";
     const alreadySent = prospect.outreach_status === "email_sent";
     if (isTalentPool) { excluded += 1; continue; }
-    if (alreadySent) { duplicateWarnings += 1; continue; }
+    // Staff may resend on purpose as a reminder; it is counted, not blocked.
+    if (alreadySent) duplicateWarnings += 1;
     try {
       await sendInvitationEmail(prospect);
       sent += 1;
       await admin
         .from("partner_prospects")
-        .update({ outreach_status: "email_sent", invitation_sent_at: new Date().toISOString(), last_email_status: "sent" })
+        .update({
+          // A reminder never moves a prospect who has applied or joined back to "email_sent".
+          ...(prospect.outreach_status === "new" || !prospect.outreach_status ? { outreach_status: "email_sent" } : {}),
+          invitation_sent_at: new Date().toISOString(),
+          last_email_status: "sent",
+        })
         .eq("id", prospect.id)
         .eq("organization_id", organizationId);
     } catch (error) {

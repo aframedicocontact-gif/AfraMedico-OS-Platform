@@ -438,6 +438,8 @@ export function isDoNotContactProspect(prospect: PartnerProspect) {
   return normalizePartnerProspectCampaignGroup(prospect.email_campaign_group ?? "") === doNotContactGroup;
 }
 
+// Already-invited prospects can be sent again as a reminder (counted as a
+// reminder in the safety panel). Only Do Not Contact is blocked.
 export function canSendProspectInvitation(prospect: PartnerProspect) {
-  return !isDoNotContactProspect(prospect) && prospect.outreach_status !== "email_sent";
+  return !isDoNotContactProspect(prospect);
 }

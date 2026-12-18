@@ -328,7 +328,7 @@ export function PartnerAcquisitionPipeline() {
             <SafetyLine label="Selected" value={selectedProspects.length} />
             <SafetyLine label="Ready to send" value={sendableSelected.length} />
             <SafetyLine label="Excluded" value={excludedSelected.length} />
-            <SafetyLine label="Already sent warnings" value={alreadySentSelected.length} />
+            <SafetyLine label="Reminders (already sent)" value={alreadySentSelected.length} />
             <SafetyLine label="Talent Pool excluded" value={doNotContactSelected.length} />
             <Input
               placeholder="Test email: your sign-in email or an @aframedico address"
@@ -361,7 +361,7 @@ export function PartnerAcquisitionPipeline() {
             </p>
             {sendResult ? (
               <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
-                Sent {sendResult.sent}. Failed {sendResult.failed}. Excluded {sendResult.excluded}. Duplicate warnings {sendResult.duplicateWarnings}.
+                Sent {sendResult.sent}. Failed {sendResult.failed}. Excluded {sendResult.excluded}. Reminders {sendResult.duplicateWarnings}.
                 {sendResult.failedReasons?.length ? (
                   <div className="mt-2 space-y-1 text-xs text-amber-900">
                     {sendResult.failedReasons.map((reason) => (

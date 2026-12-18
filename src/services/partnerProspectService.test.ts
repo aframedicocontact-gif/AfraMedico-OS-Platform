@@ -37,8 +37,8 @@ describe("invitation safety rules", () => {
     expect(canSendProspectInvitation(locked)).toBe(false);
   });
 
-  it("does not resend to prospects already emailed", () => {
-    expect(canSendProspectInvitation(prospect({ outreach_status: "email_sent" }))).toBe(false);
+  it("allows staff to resend to prospects already emailed as a reminder", () => {
+    expect(canSendProspectInvitation(prospect({ outreach_status: "email_sent" }))).toBe(true);
   });
 
   it("allows a new, contactable prospect", () => {

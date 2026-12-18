@@ -69,7 +69,8 @@ describe("extractPeopleFromHtml", () => {
   it("takes the titled person, not a nearby page heading", () => {
     const html = `<h2>Transforming Education Through Collaboration</h2>
       <p>Professor P. C. Obutte (Dean)</p><p>pc.obutte@ui.edu.ng</p>
-      <h3>Unilag Statistics</h3><p>cstat@unilag.edu.ng</p>`;
+      <h3>Unilag Statistics</h3><p>cstat@unilag.edu.ng</p>
+      <p>Professor Helen Aderemi (Pioneer Head of Department)</p><p>info@ui.edu.ng</p>`;
     const people = extractPeopleFromHtml(html, "https://ui.edu.ng/law");
     expect(people).toEqual([
       expect.objectContaining({ fullName: "Professor P. C. Obutte", title: "Dean", email: "pc.obutte@ui.edu.ng" }),

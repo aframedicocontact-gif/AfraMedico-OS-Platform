@@ -234,13 +234,16 @@ export function extractPeopleFromHtml(html, pageUrl, { pageTitle = "" } = {}) {
         } else {
           continue; // a heading or office mailbox, not a named person
         }
-      } else if (GENERIC_LOCAL_PARTS.test(localPart) && !role && !person.roleHint) {
-        continue; // e.g. "Faculty Office ... nursing@" without a person's role
+      } else if (GENERIC_LOCAL_PARTS.test(localPart) && !nameMatchesEmail(person.name, localPart)) {
+        continue; // an office mailbox (info@, nursing@) printed near a name is not that person's email
       }
       if (!role && person.roleHint) role = person.roleHint;
 
       const nameParts = person.name.split(" ");
-      const nursingRelevant = pageIsNursing || NURSING_WORDS.test(role);
+      // Pre-select only when the email looks personal (matches the name);
+      // shared boxes like "fbms@" stay unticked for a manual check.
+      const personalEmail = nameMatchesEmail(person.name, localPart);
+      const nursingRelevant = personalEmail && (pageIsNursing || NURSING_WORDS.test(role));
       people.set(email, {
         fullName: [person.honorific, person.name].filter(Boolean).join(" "),
         firstName: nameParts[0],

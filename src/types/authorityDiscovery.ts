@@ -52,6 +52,8 @@ export type AuthorityDiscoveryResult = {
   aiConfidence?: AuthorityIntelligenceConfidence;
   verificationStatus?: AuthorityVerificationStatus;
   contactPage?: string;
+  emailSource?: string;
+  otherEmails?: string[];
   aiSummary?: string;
   sourceType: AuthorityDiscoverySourceType;
   sourceNote: string;
@@ -82,6 +84,8 @@ export type AuthorityDiscoveryDiagnostics = {
   openAiAnalysisAttempted?: boolean;
   openAiResultsCount?: number;
   fallbackUsed?: boolean;
+  emailSitesChecked?: number;
+  emailsFoundOnWebsites?: number;
   errorCode?: string | null;
   safeMessage?: string;
 };

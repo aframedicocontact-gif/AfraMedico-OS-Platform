@@ -1,5 +1,6 @@
 import { analyzeOrganizationsWithOpenAi } from "./services/openaiOrganizationAnalysisService.js";
 import { requireStaff } from "../_lib/requireStaff.js";
+import { enrichResultsWithEmails } from "./services/contactEmailFinder.js";
 
 const configuredSearchProvider = "tavily";
 const configuredAiProvider = "openai";
@@ -95,6 +96,8 @@ function buildDiagnostics(overrides = {}) {
     openAiAnalysisAttempted: false,
     openAiResultsCount: 0,
     fallbackUsed: false,
+    emailSitesChecked: 0,
+    emailsFoundOnWebsites: 0,
     errorCode: null,
     safeMessage: "",
     ...overrides,
@@ -233,6 +236,17 @@ export default async function handler(request, response) {
       warning ||= "OpenAI returned no structured organizations. Showing normalized Tavily results for manual verification.";
     }
 
+    let emailSitesChecked = 0;
+    let emailsFoundOnWebsites = 0;
+    try {
+      const enrichment = await enrichResultsWithEmails(results);
+      results = enrichment.results;
+      emailSitesChecked = enrichment.sitesChecked;
+      emailsFoundOnWebsites = enrichment.enrichedCount;
+    } catch (error) {
+      console.warn("Authority discovery email lookup failed:", error instanceof Error ? error.message : "Unknown error");
+    }
+
     const fallbackUsed = Boolean(warning);
     const diagnostics = buildDiagnostics({
       tavilyResultsCount: tavilyResults.length,
@@ -241,6 +255,8 @@ export default async function handler(request, response) {
       openAiAnalysisAttempted,
       openAiResultsCount,
       fallbackUsed,
+      emailSitesChecked,
+      emailsFoundOnWebsites,
       errorCode: fallbackUsed ? (openAiEnabled ? "OPENAI_FALLBACK_USED" : "OPENAI_NOT_CONFIGURED") : null,
       safeMessage: warning || `Returned ${results.length} discovery results.`,
     });

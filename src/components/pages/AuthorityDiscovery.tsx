@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Download, Loader2, Search, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Loader2, Search, ShieldCheck, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { AppView } from "../../app/App";
 import {
@@ -7,6 +7,7 @@ import {
   updateAuthorityDiscoveryImportCount,
 } from "../../services/authorityDiscoveryService";
 import { importAuthorityDiscoveryResults } from "../../services/authorityImportService";
+import { addDiscoveryResultsToProspects } from "../../services/partnerProspectService";
 import { countryOptions } from "../../data/countryDataset";
 import type {
   AuthorityDiscoveryHistoryItem,
@@ -102,10 +103,16 @@ export function AuthorityDiscovery({ organizations, onImport, onNavigate }: Auth
   const [progressSteps, setProgressSteps] = useState<DiscoveryProgressStep[]>(() => createProgressSteps());
   const [diagnostics, setDiagnostics] = useState<AuthorityDiscoveryDiagnostics | null>(null);
   const [safeMessage, setSafeMessage] = useState("");
+  const [isAddingProspects, setIsAddingProspects] = useState(false);
+  const [prospectMessage, setProspectMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
 
   const selectedResults = useMemo(
     () => results.filter((result) => selectedIds.includes(result.id)),
     [results, selectedIds],
+  );
+  const selectedWithEmail = useMemo(
+    () => selectedResults.filter((result) => result.contactEmail.includes("@")),
+    [selectedResults],
   );
   const selectableResults = useMemo(
     () => results.filter((result) => result.status === "New"),
@@ -152,6 +159,24 @@ export function AuthorityDiscovery({ organizations, onImport, onNavigate }: Auth
     setSelectedIds((current) =>
       current.length === selectableResults.length ? [] : selectableResults.map((result) => result.id),
     );
+  }
+
+  async function handleAddToPartnerAcquisition() {
+    setIsAddingProspects(true);
+    setProspectMessage(null);
+    const response = await addDiscoveryResultsToProspects(selectedResults);
+    setIsAddingProspects(false);
+
+    if (response.error || !response.data) {
+      setProspectMessage({ tone: "error", text: response.error ?? "Unable to add prospects." });
+      return;
+    }
+
+    const { imported, duplicateNames, missingEmailNames } = response.data;
+    const parts = [`${imported} added to Partner Acquisition as new prospects. Nothing was emailed.`];
+    if (duplicateNames.length) parts.push(`${duplicateNames.length} already in the list: ${duplicateNames.join(", ")}.`);
+    if (missingEmailNames.length) parts.push(`${missingEmailNames.length} skipped with no email.`);
+    setProspectMessage({ tone: "success", text: parts.join(" ") });
   }
 
   function handleImport() {
@@ -374,11 +399,43 @@ export function AuthorityDiscovery({ organizations, onImport, onNavigate }: Auth
               <div className="text-sm text-muted-foreground">
                 {selectedResults.length} selected from {selectableResults.length} import-ready results.
               </div>
-              <Button disabled={selectedResults.length === 0} type="button" onClick={handleImport}>
-                <Download className="h-4 w-4" />
-                Import Selected
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={selectedWithEmail.length === 0 || isAddingProspects}
+                  title="Adds selected organizations that have an email to Partner Acquisition. No email is sent."
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void handleAddToPartnerAcquisition()}
+                >
+                  {isAddingProspects ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                  Add to Partner Acquisition ({selectedWithEmail.length})
+                </Button>
+                <Button disabled={selectedResults.length === 0} type="button" onClick={handleImport}>
+                  <Download className="h-4 w-4" />
+                  Import Selected
+                </Button>
+              </div>
             </div>
+            {prospectMessage ? (
+              <div
+                className={
+                  prospectMessage.tone === "success"
+                    ? "mb-3 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+                    : "mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+                }
+              >
+                {prospectMessage.text}
+                {prospectMessage.tone === "success" ? (
+                  <button
+                    className="ml-2 font-medium underline"
+                    type="button"
+                    onClick={() => onNavigate({ name: "partner-acquisition-pipeline" })}
+                  >
+                    Open Partner Acquisition
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             <TableScrollContainer className="w-full shadow-none">
               <Table className="min-w-[3660px] table-fixed">
                 <TableHeader className="sticky top-0 z-10 bg-white">
@@ -477,6 +534,19 @@ export function AuthorityDiscovery({ organizations, onImport, onNavigate }: Auth
                         </TableCell>
                         <TableCell className="w-[220px] min-w-[220px]">
                           <ExternalFieldLink type="email" value={result.contactEmail} />
+                          {result.emailSource ? (
+                            <div className="mt-1 break-words text-xs text-muted-foreground">
+                              Found on{" "}
+                              <a className="underline" href={result.emailSource} rel="noreferrer" target="_blank">
+                                {result.emailSource.replace(/^https?:\/\//, "")}
+                              </a>
+                            </div>
+                          ) : null}
+                          {result.otherEmails?.length ? (
+                            <div className="mt-1 break-words text-xs text-muted-foreground">
+                              Also: {result.otherEmails.join(", ")}
+                            </div>
+                          ) : null}
                         </TableCell>
                         <TableCell className="w-[180px] min-w-[180px]">
                           <div className="font-medium">{result.sourceType}</div>

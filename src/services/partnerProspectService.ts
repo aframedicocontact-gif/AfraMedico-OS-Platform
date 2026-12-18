@@ -13,6 +13,7 @@ import type {
   PartnerProspectOutreachStatus,
   PartnerProspectSendResult,
 } from "../types/partnerProspect";
+import type { AuthorityDiscoveryResult } from "../types/authorityDiscovery";
 import { getSession } from "./authService";
 import { readXlsxWorkbook } from "./xlsxWorkbookReader";
 
@@ -293,6 +294,91 @@ export async function importPartnerProspects(
       skipped: candidates.length - result.data.length,
       errors: [],
     },
+    error: null,
+  };
+}
+
+const validEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export type DiscoveryProspectPlan = {
+  candidates: PartnerProspectImportCandidate[];
+  duplicateNames: string[];
+  missingEmailNames: string[];
+};
+
+// Turns Authority Discovery results into Partner Acquisition prospects.
+// Organizations are greeted as "<Name> team" because the email templates
+// start with "Dear {{first_name}}". They start as "new" and are never sent
+// automatically; staff review them in Partner Acquisition first.
+export function discoveryResultsToProspectCandidates(
+  results: AuthorityDiscoveryResult[],
+  existingProspects: Pick<PartnerProspect, "email">[],
+): DiscoveryProspectPlan {
+  const seenEmails = new Set(existingProspects.map((prospect) => normalizeEmail(prospect.email)));
+  const candidates: PartnerProspectImportCandidate[] = [];
+  const duplicateNames: string[] = [];
+  const missingEmailNames: string[] = [];
+
+  for (const result of results) {
+    const email = normalizeEmail(result.contactEmail || "");
+    const name = result.organization.trim();
+    if (!validEmailPattern.test(email)) {
+      missingEmailNames.push(name);
+      continue;
+    }
+    if (seenEmails.has(email)) {
+      duplicateNames.push(name);
+      continue;
+    }
+    seenEmails.add(email);
+
+    const evidence = result.emailSource ? `Email found on ${result.emailSource}.` : "";
+    const summary = result.aiSummary || result.description || result.snippet || "";
+    candidates.push({
+      first_name: `${name} team`,
+      last_name: null,
+      full_name: name,
+      email,
+      phone: null,
+      country: result.country || null,
+      city: null,
+      profession: result.organizationType && result.organizationType !== "Unknown" ? result.organizationType : result.category,
+      recommended_role:
+        result.partnershipType && result.partnershipType !== "Unknown" ? result.partnershipType : "Referral Partner",
+      overall_suitability_score: null,
+      email_campaign_group: "Standard Invitation",
+      contact_priority: "Review before sending",
+      personalized_email_type: "Standard Invitation",
+      reason_for_assignment: [summary, evidence, result.website ? `Website: ${result.website}` : ""]
+        .filter(Boolean)
+        .join(" ")
+        .slice(0, 1000) || null,
+      source: "Authority Discovery (web search)",
+      outreach_status: "new",
+      invitation_sent_at: null,
+      last_email_status: null,
+    });
+  }
+
+  return { candidates, duplicateNames, missingEmailNames };
+}
+
+export async function addDiscoveryResultsToProspects(
+  results: AuthorityDiscoveryResult[],
+): Promise<ServiceResult<PartnerProspectImportSummary & DiscoveryProspectPlan>> {
+  const existing = await listPartnerProspects(5000);
+  if (existing.error || !existing.data) {
+    return { data: null, error: existing.error ?? "Unable to check existing prospects." };
+  }
+
+  const plan = discoveryResultsToProspectCandidates(results, existing.data);
+  const imported = await importPartnerProspects(plan.candidates);
+  if (imported.error || !imported.data) {
+    return { data: null, error: imported.error ?? "Unable to add prospects." };
+  }
+
+  return {
+    data: { ...imported.data, ...plan, duplicates: plan.duplicateNames.length },
     error: null,
   };
 }

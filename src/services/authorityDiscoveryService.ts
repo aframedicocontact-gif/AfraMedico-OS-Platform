@@ -250,6 +250,8 @@ type TavilyDiscoveryResponse = {
     treatmentFocus?: string | null;
     partnershipType?: string | null;
     contactPage?: string | null;
+    emailSource?: string | null;
+    otherEmails?: string[] | null;
     aiSummary?: string | null;
     source?: string;
     reason?: string;
@@ -348,6 +350,8 @@ async function tavilyWebSearch(parameters: AuthorityDiscoveryParameters) {
             ? result.verificationStatus
             : "Needs Manual Review",
         contactPage: result.contactPage || "",
+        emailSource: result.emailSource || "",
+        otherEmails: Array.isArray(result.otherEmails) ? result.otherEmails : [],
         aiSummary: result.aiSummary || "",
         sourceType: "Live AI Web Search (Tavily + OpenAI)",
         sourceNote: sourceUrl ? `Tavily source: ${sourceUrl}` : "Tavily search result",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PartnerProspect } from "../types/partnerProspect";
 import {
   canSendProspectInvitation,
+  discoveryResultsToProspectCandidates,
   isDoNotContactProspect,
   normalizePartnerProspectCampaignGroup,
 } from "./partnerProspectService";
@@ -42,5 +43,52 @@ describe("invitation safety rules", () => {
 
   it("allows a new, contactable prospect", () => {
     expect(canSendProspectInvitation(prospect({}))).toBe(true);
+  });
+});
+
+describe("discoveryResultsToProspectCandidates", () => {
+  const base = {
+    country: "Nigeria",
+    category: "Teaching Hospitals",
+    website: "https://luth.gov.ng",
+    linkedin: "",
+    sourceType: "Live AI Web Search (Tavily + OpenAI)",
+    sourceNote: "",
+    confidence: "Needs verification",
+    authorityType: "Not estimated",
+    authorityScore: 0,
+    referralValue: "Low",
+    backlinkValue: "Low",
+    partnershipPotential: "Low",
+    opportunityType: "Partnership",
+    suggestedNextAction: "",
+    status: "New",
+  } as const;
+
+  it("maps organizations with an email, skips duplicates and missing emails", () => {
+    const plan = discoveryResultsToProspectCandidates(
+      [
+        { ...base, id: "1", organization: "Lagos University Teaching Hospital", contactEmail: "Info@LUTH.gov.ng", emailSource: "https://luth.gov.ng/contact", partnershipType: "Referral Partner", organizationType: "Hospital" },
+        { ...base, id: "2", organization: "Already There", contactEmail: "known@clinic.ng" },
+        { ...base, id: "3", organization: "No Email Clinic", contactEmail: "Not found" },
+        { ...base, id: "4", organization: "Same Email Twice", contactEmail: "info@luth.gov.ng" },
+      ],
+      [{ email: "KNOWN@clinic.ng" }],
+    );
+
+    expect(plan.candidates).toHaveLength(1);
+    expect(plan.candidates[0]).toMatchObject({
+      first_name: "Lagos University Teaching Hospital team",
+      full_name: "Lagos University Teaching Hospital",
+      email: "info@luth.gov.ng",
+      country: "Nigeria",
+      profession: "Hospital",
+      recommended_role: "Referral Partner",
+      outreach_status: "new",
+      invitation_sent_at: null,
+    });
+    expect(plan.candidates[0].reason_for_assignment).toContain("https://luth.gov.ng/contact");
+    expect(plan.duplicateNames).toEqual(["Already There", "Same Email Twice"]);
+    expect(plan.missingEmailNames).toEqual(["No Email Clinic"]);
   });
 });

@@ -1,6 +1,6 @@
 import { analyzeOrganizationsWithOpenAi } from "./services/openaiOrganizationAnalysisService.js";
 import { requireStaff } from "../_lib/requireStaff.js";
-import { enrichResultsWithEmails } from "./services/contactEmailFinder.js";
+import { enrichResultsWithEmails, websiteMatchesOrganization } from "./services/contactEmailFinder.js";
 import { buildSearchQueries, mergeSearchResults } from "./services/searchQueries.js";
 
 const configuredSearchProvider = "tavily";
@@ -98,6 +98,7 @@ function buildDiagnostics(overrides = {}) {
     openAiResultsCount: 0,
     fallbackUsed: false,
     searchQueriesRun: 0,
+    thirdPartyWebsitesCleared: 0,
     emailSitesChecked: 0,
     emailsFoundOnWebsites: 0,
     errorCode: null,
@@ -245,6 +246,21 @@ export default async function handler(request, response) {
       warning ||= "OpenAI returned no structured organizations. Showing normalized Tavily results for manual verification.";
     }
 
+    // A "website" that is really a directory or news page (its address does not
+    // match the organisation's name) is cleared, so staff never mistake it for
+    // the organisation's own site. The page stays as the source URL.
+    let thirdPartyWebsitesCleared = 0;
+    results = results.map((result) => {
+      if (!result.website || websiteMatchesOrganization(result.website, result.name)) return result;
+      thirdPartyWebsitesCleared += 1;
+      return {
+        ...result,
+        sourceUrl: result.sourceUrl || result.website,
+        website: null,
+        verificationStatus: "Needs Manual Review",
+      };
+    });
+
     let emailSitesChecked = 0;
     let emailsFoundOnWebsites = 0;
     try {
@@ -265,6 +281,7 @@ export default async function handler(request, response) {
       openAiAnalysisAttempted,
       openAiResultsCount,
       fallbackUsed,
+      thirdPartyWebsitesCleared,
       emailSitesChecked,
       emailsFoundOnWebsites,
       errorCode: fallbackUsed ? (openAiEnabled ? "OPENAI_FALLBACK_USED" : "OPENAI_NOT_CONFIGURED") : null,

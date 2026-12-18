@@ -150,3 +150,16 @@ describe("websiteMatchesOrganization", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe("websiteMatchesOrganization with directory sites", () => {
+  it("rejects directory and ranking sites seen in real searches", () => {
+    expect(websiteMatchesOrganization("https://www.bestcardiachospitals.com", "Abuja Clinics")).toBe(false);
+    expect(websiteMatchesOrganization("https://infoguidenigeria.com", "Eko Hospitals")).toBe(false);
+    expect(websiteMatchesOrganization("https://knownigeria.ng", "St. Nicholas Hospital")).toBe(false);
+  });
+
+  it("still accepts own sites", () => {
+    expect(websiteMatchesOrganization("https://thecardiacclinic.ng/", "The Cardiac Clinic")).toBe(true);
+    expect(websiteMatchesOrganization("https://www.royalheart.com.ng/", "Royal Heart Specialist Hospital")).toBe(true);
+  });
+});

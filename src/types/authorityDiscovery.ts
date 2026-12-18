@@ -85,6 +85,7 @@ export type AuthorityDiscoveryDiagnostics = {
   openAiResultsCount?: number;
   fallbackUsed?: boolean;
   searchQueriesRun?: number;
+  thirdPartyWebsitesCleared?: number;
   emailSitesChecked?: number;
   emailsFoundOnWebsites?: number;
   errorCode?: string | null;

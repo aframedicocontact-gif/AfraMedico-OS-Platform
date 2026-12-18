@@ -248,7 +248,7 @@ export function websiteMatchesOrganization(website, name) {
   if (distinctive.some((word) => label.includes(word))) return true;
 
   const initials = words.map((word) => word[0]).join("");
-  if (initials.length >= 2 && label.includes(initials)) return true;
+  if (initials.length >= 3 && label.includes(initials)) return true;
 
   // Names made only of generic words ("General Hospital Lagos" -> "generalhospitallagos")
   const joined = words.join("");

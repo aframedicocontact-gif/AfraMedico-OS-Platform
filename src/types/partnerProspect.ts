@@ -80,7 +80,8 @@ export type PartnerProspectImportSummary = {
 export type PartnerProspectEmailTemplateType =
   | "executive"
   | "professional"
-  | "standard";
+  | "standard"
+  | "organization";
 
 export type PartnerProspectEmailRender = {
   subject: string;

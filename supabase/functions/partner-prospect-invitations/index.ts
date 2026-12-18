@@ -37,9 +37,17 @@ type Prospect = {
   personalized_email_type: string | null;
   reason_for_assignment: string | null;
   outreach_status: string;
+  source?: string | null;
 };
 
 type TemplateType = "executive" | "professional" | "standard" | "talent_pool";
+
+// Hospitals, clinics and other organisations found by Authority Discovery get
+// their own invitation; the other templates are for Indeed job applicants.
+function isOrganizationProspect(prospect: Prospect) {
+  const campaign = `${prospect.personalized_email_type || ""} ${prospect.email_campaign_group || ""}`.toLowerCase();
+  return (prospect.source || "").toLowerCase().startsWith("authority discovery") || campaign.includes("organization");
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -86,11 +94,58 @@ function interpolate(template: string, prospect: Prospect, shouldEscape = true) 
   });
 }
 
-function htmlShell(title: string, previewText: string, body: string) {
-  return `<!doctype html><html><head><meta charset="UTF-8"/><title>${title}</title></head><body style="margin:0;background:#f6faf8;font-family:Arial,sans-serif;color:#063d31;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(previewText)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6faf8;padding:24px 12px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#fff;border:1px solid #d8eee5;border-radius:10px;overflow:hidden;"><tr><td style="background:#064635;padding:22px 28px;color:#fff;"><div style="font-size:13px;text-transform:uppercase;color:#a7f3d0;">AfraMedico</div><div style="font-size:22px;font-weight:700;margin-top:4px;">Global Referral Partner Network</div></td></tr><tr><td style="padding:28px;line-height:1.58;font-size:15px;">${body}<p style="margin:28px 0;"><a href="${applicationUrl}" style="display:inline-block;background:#047857;color:#fff;text-decoration:none;padding:13px 18px;border-radius:7px;font-weight:700;">Apply to Join the Network</a></p><p style="font-size:13px;color:#64748b;margin-top:24px;">${sponsorshipSentence} Sponsorship is selective and is not guaranteed.</p><p style="font-size:13px;color:#64748b;margin-top:16px;">AfraMedico Partner Network</p></td></tr></table></td></tr></table></body></html>`;
+function htmlShell(title: string, previewText: string, body: string, organization = false) {
+  return `<!doctype html><html><head><meta charset="UTF-8"/><title>${title}</title></head><body style="margin:0;background:#f6faf8;font-family:Arial,sans-serif;color:#063d31;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(previewText)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6faf8;padding:24px 12px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#fff;border:1px solid #d8eee5;border-radius:10px;overflow:hidden;"><tr><td style="background:#064635;padding:22px 28px;color:#fff;"><div style="font-size:13px;text-transform:uppercase;color:#a7f3d0;">AfraMedico</div><div style="font-size:22px;font-weight:700;margin-top:4px;">Global Referral Partner Network</div></td></tr><tr><td style="padding:28px;line-height:1.58;font-size:15px;">${body}${organization ? "" : `<p style="margin:28px 0;"><a href="${applicationUrl}" style="display:inline-block;background:#047857;color:#fff;text-decoration:none;padding:13px 18px;border-radius:7px;font-weight:700;">Apply to Join the Network</a></p><p style="font-size:13px;color:#64748b;margin-top:24px;">${sponsorshipSentence} Sponsorship is selective and is not guaranteed.</p><p style="font-size:13px;color:#64748b;margin-top:16px;">AfraMedico Partner Network</p>`}</td></tr></table></td></tr></table></body></html>`;
 }
 
+const orgHtml = `<p>Dear {{full_name}} team,</p>
+<p>AfraMedico is an international patient coordination company. We help patients travel for treatment at our partner hospitals in Türkiye, Greece and Spain, and we manage the whole journey for them: a personal coordinator, visa and travel support, airport transfer, a hospital interpreter, and follow-up after the patient returns home.</p>
+<p>We are inviting a small number of respected hospitals and clinics in {{country}} to join the <strong>AfraMedico Global Referral Partner Network</strong>. As a partner, {{full_name}} could:</p>
+<ul>
+<li>refer patients who need a procedure or second opinion that is not easily available locally, while AfraMedico coordinates every step;</li>
+<li>remain the patient's home medical team: with the patient's consent, we share the treating hospital's reports with you and direct returning patients to you for follow-up care;</li>
+<li>work with one named coordinator for all of your referrals.</li>
+</ul>
+<p>Partnership starts with a short application and a review by our team before any referral activity begins.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Learn about the partnership and apply</a>
+</div>
+<p>If you would prefer to talk first, simply reply to this email, or call or WhatsApp us on +1 647 643 3599 (toll-free +1 855 328 6065).</p>
+<p>Kind regards,</p>
+<p><strong>AfraMedico Partner Network</strong><br>International Patient Services</p>`;
+const orgText = `Dear {{full_name}} team,
+
+AfraMedico is an international patient coordination company. We help patients travel for treatment at our partner hospitals in Türkiye, Greece and Spain, and we manage the whole journey for them: a personal coordinator, visa and travel support, airport transfer, a hospital interpreter, and follow-up after the patient returns home.
+
+We are inviting a small number of respected hospitals and clinics in {{country}} to join the AfraMedico Global Referral Partner Network. As a partner, {{full_name}} could:
+
+- refer patients who need a procedure or second opinion that is not easily available locally, while AfraMedico coordinates every step;
+- remain the patient's home medical team: with the patient's consent, we share the treating hospital's reports with you and direct returning patients to you for follow-up care;
+- work with one named coordinator for all of your referrals.
+
+Partnership starts with a short application and a review by our team before any referral activity begins.
+
+Learn about the partnership and apply:
+{{application_url}}
+
+If you would prefer to talk first, simply reply to this email, or call or WhatsApp us on +1 647 643 3599 (toll-free +1 855 328 6065).
+
+Kind regards,
+
+AfraMedico Partner Network
+International Patient Services`;
+
 function renderEmail(prospect: Prospect) {
+  if (isOrganizationProspect(prospect)) {
+    const subject = interpolate("Partnership invitation for {{full_name}} – AfraMedico International Patient Network", prospect);
+    const previewText = interpolate("An invitation for {{full_name}} to join AfraMedico's international patient referral network.", prospect);
+    return {
+      subject,
+      previewText,
+      html: htmlShell(subject, previewText, interpolate(orgHtml, prospect), true),
+      text: interpolate(orgText, prospect, false),
+    };
+  }
   const group = normalizeCampaignGroup(prospect.personalized_email_type || prospect.email_campaign_group);
   const execHtml = `<p>Dear {{first_name}},</p>
 

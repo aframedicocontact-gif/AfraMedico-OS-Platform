@@ -50,7 +50,7 @@ function interpolate(template: string, prospect: PartnerProspect, escape = true)
   });
 }
 
-function htmlShell(title: string, previewText: string, body: string) {
+function htmlShell(title: string, previewText: string, body: string, organization = false) {
   return `
 <!doctype html>
 <html>
@@ -74,11 +74,11 @@ function htmlShell(title: string, previewText: string, body: string) {
             <tr>
               <td style="padding:28px;line-height:1.58;font-size:15px;">
                 ${body}
-                <p style="margin:28px 0;">
+                ${organization ? "" : `<p style="margin:28px 0;">
                   <a href="${applicationUrl}" style="display:inline-block;background:#047857;color:#ffffff;text-decoration:none;padding:13px 18px;border-radius:7px;font-weight:700;">Apply to Join the Network</a>
                 </p>
                 <p style="font-size:13px;color:#64748b;margin-top:24px;">${sponsorshipSentence} Sponsorship is selective and is not guaranteed.</p>
-                <p style="font-size:13px;color:#64748b;margin-top:16px;">AfraMedico Partner Network</p>
+                <p style="font-size:13px;color:#64748b;margin-top:16px;">AfraMedico Partner Network</p>`}
               </td>
             </tr>
           </table>
@@ -90,6 +90,54 @@ function htmlShell(title: string, previewText: string, body: string) {
 }
 
 const templates: Record<PartnerProspectEmailTemplateType, TemplateDefinition> = {
+  // Hospitals, clinics and other organisations found by Authority Discovery.
+  // The other templates are written for Indeed job applicants and must never
+  // reach an organisation.
+  organization: {
+    subject: "Partnership invitation for {{full_name}} – AfraMedico International Patient Network",
+    previewText: "An invitation for {{full_name}} to join AfraMedico's international patient referral network.",
+    variablesUsed: ["full_name", "country"],
+    htmlBody: `
+<p>Dear {{full_name}} team,</p>
+<p>AfraMedico is an international patient coordination company. We help patients travel for treatment at our partner hospitals in Türkiye, Greece and Spain, and we manage the whole journey for them: a personal coordinator, visa and travel support, airport transfer, a hospital interpreter, and follow-up after the patient returns home.</p>
+<p>We are inviting a small number of respected hospitals and clinics in {{country}} to join the <strong>AfraMedico Global Referral Partner Network</strong>. As a partner, {{full_name}} could:</p>
+<ul>
+<li>refer patients who need a procedure or second opinion that is not easily available locally, while AfraMedico coordinates every step;</li>
+<li>remain the patient's home medical team: with the patient's consent, we share the treating hospital's reports with you and direct returning patients to you for follow-up care;</li>
+<li>work with one named coordinator for all of your referrals.</li>
+</ul>
+<p>Partnership starts with a short application and a review by our team before any referral activity begins.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Learn about the partnership and apply</a>
+</div>
+<p>If you would prefer to talk first, simply reply to this email, or call or WhatsApp us on +1 647 643 3599 (toll-free +1 855 328 6065).</p>
+<p>Kind regards,</p>
+<p><strong>AfraMedico Partner Network</strong><br>International Patient Services</p>
+    `,
+    textBody: `
+Dear {{full_name}} team,
+
+AfraMedico is an international patient coordination company. We help patients travel for treatment at our partner hospitals in Türkiye, Greece and Spain, and we manage the whole journey for them: a personal coordinator, visa and travel support, airport transfer, a hospital interpreter, and follow-up after the patient returns home.
+
+We are inviting a small number of respected hospitals and clinics in {{country}} to join the AfraMedico Global Referral Partner Network. As a partner, {{full_name}} could:
+
+- refer patients who need a procedure or second opinion that is not easily available locally, while AfraMedico coordinates every step;
+- remain the patient's home medical team: with the patient's consent, we share the treating hospital's reports with you and direct returning patients to you for follow-up care;
+- work with one named coordinator for all of your referrals.
+
+Partnership starts with a short application and a review by our team before any referral activity begins.
+
+Learn about the partnership and apply:
+{{application_url}}
+
+If you would prefer to talk first, simply reply to this email, or call or WhatsApp us on +1 647 643 3599 (toll-free +1 855 328 6065).
+
+Kind regards,
+
+AfraMedico Partner Network
+International Patient Services
+    `.trim(),
+  },
   executive: {
     subject: "Professional Partnership Opportunity – AfraMedico Global Referral Partner Network",
     previewText: "An invitation to explore a separate professional opportunity with AfraMedico.",
@@ -251,15 +299,26 @@ International Patient Services
   },
 };
 
-export function getTemplateType(prospect: PartnerProspect): PartnerProspectEmailTemplateType {
+export function getTemplateType(
+  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source">,
+): PartnerProspectEmailTemplateType {
+  if (isOrganizationProspect(prospect)) return "organization";
   const campaign = `${prospect.personalized_email_type || prospect.email_campaign_group || ""}`.toLowerCase();
   if (campaign.includes("executive")) return "executive";
   if (campaign.includes("professional")) return "professional";
   return "standard";
 }
 
+export function isOrganizationProspect(
+  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source">,
+) {
+  const campaign = `${prospect.personalized_email_type || ""} ${prospect.email_campaign_group || ""}`.toLowerCase();
+  return (prospect.source || "").toLowerCase().startsWith("authority discovery") || campaign.includes("organization");
+}
+
 export function renderPartnerProspectEmail(prospect: PartnerProspect): PartnerProspectEmailRender {
-  const template = templates[getTemplateType(prospect)];
+  const type = getTemplateType(prospect);
+  const template = templates[type];
   const body = interpolate(template.htmlBody, prospect);
   const subject = interpolate(template.subject, prospect);
   const previewText = interpolate(template.previewText, prospect);
@@ -267,7 +326,7 @@ export function renderPartnerProspectEmail(prospect: PartnerProspect): PartnerPr
   return {
     subject,
     previewText,
-    html: htmlShell(subject, previewText, body),
+    html: htmlShell(subject, previewText, body, type === "organization"),
     text: interpolate(template.textBody, prospect, false),
     variablesUsed: template.variablesUsed,
   };

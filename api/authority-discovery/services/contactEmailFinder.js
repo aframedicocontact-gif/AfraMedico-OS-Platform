@@ -56,7 +56,7 @@ export function isPublicHttpUrl(value) {
   return true;
 }
 
-function registrableHost(hostname) {
+export function registrableHost(hostname) {
   const parts = hostname.toLowerCase().replace(/^www\./, "").split(".");
   if (parts.length <= 2) return parts.join(".");
   const secondLevel = parts[parts.length - 2];
@@ -67,7 +67,7 @@ function registrableHost(hostname) {
   return parts.slice(-2).join(".");
 }
 
-function decodeCloudflareEmail(encoded) {
+export function decodeCloudflareEmail(encoded) {
   try {
     const key = parseInt(encoded.slice(0, 2), 16);
     let email = "";
@@ -88,7 +88,7 @@ function decodeEntities(html) {
     .replace(/\s*\[dot\]\s*|\s*\(dot\)\s*/gi, ".");
 }
 
-function isUsableEmail(email) {
+export function isUsableEmail(email) {
   const lowered = email.toLowerCase();
   const [localPart, domain] = lowered.split("@");
   if (!localPart || !domain) return false;
@@ -166,7 +166,7 @@ export function rankEmails(emails, websiteHost) {
   return [...new Set(emails)].sort((first, second) => score(second) - score(first));
 }
 
-async function fetchPage(url, { fetchImpl, timeoutMs }) {
+export async function fetchPage(url, { fetchImpl, timeoutMs }) {
   if (!isPublicHttpUrl(url)) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

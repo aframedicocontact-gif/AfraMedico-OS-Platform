@@ -20,6 +20,7 @@ import type {
 } from "../../types/authorityDiscovery";
 import type { Organization, OrganizationCategory } from "../../types/organization";
 import { ExternalFieldLink } from "../common/ExternalFieldLink";
+import { NurseDiscoveryPanel } from "./NurseDiscoveryPanel";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -115,6 +116,13 @@ export function AuthorityDiscovery({ organizations, onImport, onNavigate }: Auth
   );
   const selectedWithEmail = useMemo(
     () => selectedResults.filter((result) => result.contactEmail.includes("@")),
+    [selectedResults],
+  );
+  const selectedNursingTargets = useMemo(
+    () =>
+      selectedResults
+        .filter((result) => /nurs|midwi/i.test(`${result.category} ${result.organization}`) && result.website.trim() && result.website !== "Not found")
+        .map((result) => ({ name: result.organization, website: result.website, country: result.country })),
     [selectedResults],
   );
   const selectableResults = useMemo(
@@ -347,6 +355,12 @@ export function AuthorityDiscovery({ organizations, onImport, onNavigate }: Auth
           ) : null}
         </CardContent>
       </Card>
+
+      <NurseDiscoveryPanel
+        defaultCountry={parameters.country}
+        selectedTargets={selectedNursingTargets}
+        onOpenPartnerAcquisition={() => onNavigate({ name: "partner-acquisition-pipeline" })}
+      />
 
       {(isSearching || searchStartedAt || diagnostics || safeMessage) ? (
         <DiscoveryProgressPanel

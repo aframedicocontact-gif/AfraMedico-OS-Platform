@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { buildActivationEmail } from "./activation-email.ts";
 
 // Admin-triggered: an internal Growth OS organization_administrator invites
 // an approved_activation_pending live partner into the Phase 1B activation
@@ -102,6 +103,7 @@ async function sendActivationEmail(adminClient: AdminClient, email: string, name
     throw linkError ?? new Error('Supabase did not generate an activation link');
   }
 
+  const emailContent = buildActivationEmail(name, linkData.properties.action_link);
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -109,9 +111,9 @@ async function sendActivationEmail(adminClient: AdminClient, email: string, name
       from: 'AfraMedico Partner Network <notifications@partners.aframedico.com>',
       reply_to: 'partners@aframedico.com',
       to: [email],
-      subject: 'Complete your AfraMedico Partner registration',
-      text: `Dear ${name ?? 'Partner'},\n\nYour AfraMedico Partner account is ready. Use this secure link to enter the Partner Portal and complete your registration:\n\n${linkData.properties.action_link}\n\nThis link is personal and time-limited.\n\nAfraMedico Partner Network`,
-      html: `<p>Dear ${name ?? 'Partner'},</p><p>Your AfraMedico Partner account is ready.</p><p><a href="${linkData.properties.action_link}">Enter the secure Partner Portal</a></p><p>This link is personal and time-limited.</p><p>AfraMedico Partner Network</p>`,
+      subject: emailContent.subject,
+      text: emailContent.text,
+      html: emailContent.html,
     }),
   });
   const payload = await response.json().catch(() => ({}));

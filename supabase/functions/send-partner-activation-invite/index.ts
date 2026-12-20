@@ -87,6 +87,17 @@ function normalizeEmail(email: string): string {
 
 type AdminClient = ReturnType<typeof createClient>;
 
+// Marks the matching recruitment prospect (if any) as approved so general
+// outreach campaigns skip this partner. Never blocks the invite itself.
+async function markProspectInvited(adminClient: AdminClient, email: string, partnerId: string) {
+  const { error } = await adminClient
+    .from('partner_prospects')
+    .update({ outreach_status: 'approved', partner_id: partnerId })
+    .eq('email_normalized', normalizeEmail(email))
+    .neq('outreach_status', 'active');
+  if (error) console.warn('partner prospect invite mark failed:', error.message);
+}
+
 async function sendActivationEmail(adminClient: AdminClient, email: string, name: string | null) {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
@@ -363,6 +374,7 @@ serve(async (req) => {
       // email delivery.
       try {
         await sendActivationEmail(adminClient, intake.email, intake.full_name ?? partner.name ?? null);
+        await markProspectInvited(adminClient, intake.email, partner.id);
       } catch (otpError) {
         console.error('activation email dispatch failed:', otpError);
         return json({ error: 'Failed to send activation email' }, 500);
@@ -453,6 +465,7 @@ serve(async (req) => {
       // email using the project's already-configured Auth email delivery.
       try {
         await sendActivationEmail(adminClient, intake.email, intake.full_name ?? partner.name ?? null);
+        await markProspectInvited(adminClient, intake.email, partner.id);
       } catch (otpError) {
         console.error('activation email dispatch failed:', otpError);
         return json({ error: 'Failed to send activation email' }, 500);

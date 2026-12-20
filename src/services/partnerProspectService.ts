@@ -439,8 +439,16 @@ export function isDoNotContactProspect(prospect: PartnerProspect) {
   return normalizePartnerProspectCampaignGroup(prospect.email_campaign_group ?? "") === doNotContactGroup;
 }
 
+// Prospects who have applied, been approved/invited, joined or declined are
+// in the partner pipeline already: general recruitment emails skip them.
+export const PARTNER_PIPELINE_STATUSES = ["applied", "approved", "active", "declined"] as const;
+
+export function isInPartnerPipeline(prospect: PartnerProspect) {
+  return (PARTNER_PIPELINE_STATUSES as readonly string[]).includes(prospect.outreach_status);
+}
+
 // Already-invited prospects can be sent again as a reminder (counted as a
-// reminder in the safety panel). Only Do Not Contact is blocked.
+// reminder in the safety panel). Do Not Contact and pipeline partners are blocked.
 export function canSendProspectInvitation(prospect: PartnerProspect) {
-  return !isDoNotContactProspect(prospect);
+  return !isDoNotContactProspect(prospect) && !isInPartnerPipeline(prospect);
 }

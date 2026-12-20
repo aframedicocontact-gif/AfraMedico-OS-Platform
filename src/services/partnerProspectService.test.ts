@@ -43,6 +43,9 @@ describe("invitation safety rules", () => {
 
   it("allows a new, contactable prospect", () => {
     expect(canSendProspectInvitation(prospect({}))).toBe(true);
+    for (const status of ["applied", "approved", "active", "declined"] as const) {
+      expect(canSendProspectInvitation(prospect({ outreach_status: status }))).toBe(false);
+    }
   });
 });
 

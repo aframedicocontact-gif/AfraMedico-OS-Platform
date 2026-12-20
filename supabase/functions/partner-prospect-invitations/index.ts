@@ -37,8 +37,13 @@ type Prospect = {
   personalized_email_type: string | null;
   reason_for_assignment: string | null;
   outreach_status: string;
+  partner_id?: string | null;
   source?: string | null;
 };
+
+// Applied, approved/invited, active or declined partners never receive
+// general recruitment emails again.
+const PARTNER_PIPELINE_STATUSES = new Set(["applied", "approved", "active", "declined"]);
 
 type TemplateType = "executive" | "professional" | "standard" | "talent_pool";
 
@@ -698,6 +703,24 @@ async function handleSendInvitationsRequest(
     console.error("partner prospect lookup failed:", prospectsError.message);
     return json({ error: "Unable to load selected prospects" }, 500);
   }
+  // Anyone who is already a partner (transferred application) is skipped,
+  // even when their prospect row was never linked or was imported later.
+  const prospectEmails = Array.from(new Set(((prospects ?? []) as Prospect[])
+    .flatMap((p) => [p.email.trim(), p.email.trim().toLowerCase()])));
+  const partnerEmails = new Set<string>();
+  if (prospectEmails.length > 0) {
+    const { data: intakeRows, error: intakeError } = await admin
+      .from("partner_network_intake")
+      .select("email")
+      .in("email", prospectEmails);
+    if (intakeError) {
+      console.error("partner intake lookup failed:", intakeError.message);
+      return json({ error: "Unable to check existing partners" }, 500);
+    }
+    for (const row of intakeRows ?? []) {
+      if (row.email) partnerEmails.add(String(row.email).trim().toLowerCase());
+    }
+  }
   let sent = 0;
   let failed = 0;
   let excluded = 0;
@@ -705,8 +728,11 @@ async function handleSendInvitationsRequest(
   const failedReasons = new Set<string>();
   for (const prospect of (prospects ?? []) as Prospect[]) {
     const isTalentPool = normalizeCampaignGroup(prospect.email_campaign_group) === "talent_pool";
+    const inPartnerPipeline = PARTNER_PIPELINE_STATUSES.has(prospect.outreach_status)
+      || Boolean(prospect.partner_id)
+      || partnerEmails.has(prospect.email.trim().toLowerCase());
     const alreadySent = prospect.outreach_status === "email_sent";
-    if (isTalentPool) { excluded += 1; continue; }
+    if (isTalentPool || inPartnerPipeline) { excluded += 1; continue; }
     // Staff may resend on purpose as a reminder; it is counted, not blocked.
     if (alreadySent) duplicateWarnings += 1;
     try {

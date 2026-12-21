@@ -74,7 +74,7 @@ export function PartnerAgreementVerify({ code }: PartnerAgreementVerifyProps) {
                 <Field label="Contract ID" value={result.contract_id ?? "—"} />
                 <Field label="Agreement Version" value={result.agreement_version} />
                 <Field label="Execution Date" value={formatDate(result.execution_date)} />
-                <Field label="Partner Organization" value={result.partner_organization_name ?? "—"} />
+                <Field label="Partner" value={result.partner_organization_name ?? "—"} />
                 <Field label="AfraMedico Entity" value={result.aframedico_organization_name} />
                 <Field label="Signed PDF SHA-256" value={result.final_pdf_sha256 ?? "—"} mono />
               </div>

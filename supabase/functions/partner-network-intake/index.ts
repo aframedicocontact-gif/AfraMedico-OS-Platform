@@ -138,7 +138,9 @@ serve(async (req) => {
       .insert({
         organization_id: GROWTH_OS_DEFAULT_ORGANIZATION_ID,
         partner_code: makePartnerCode(sourceApplicationId),
-        name: asNullableString(body.organization_name) ?? (body.full_name as string),
+        // The applicant is the contracting party, so the partner is named after
+        // the person. Their workplace stays in partner_network_intake.organization_name.
+        name: asNullableString(body.full_name) ?? (body.organization_name as string),
         type: asNullableString(body.applicant_category),
         country: asNullableString(body.country),
         // A website applicant enters the same lifecycle as any other

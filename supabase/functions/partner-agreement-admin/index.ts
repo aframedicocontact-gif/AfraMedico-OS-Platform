@@ -239,7 +239,7 @@ async function generateExecutedAgreementPdf(input: ExecutedAgreementPdfInput): P
   drawHeading("AfraMedico Referral Partner Agreement -- Executed Copy");
   drawLabelValue("Contract ID:", input.contractId);
   drawLabelValue("Partner ID:", input.partnerCode);
-  drawLabelValue("Partner Organization:", input.partnerName);
+  drawLabelValue("Partner:", input.partnerName);
   drawLabelValue("Agreement Version:", input.agreementVersion);
   drawLabelValue("Status:", "Fully Executed");
   drawLabelValue("Commission Rate:", `${input.commissionRate}%`);

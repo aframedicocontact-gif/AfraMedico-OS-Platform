@@ -417,6 +417,8 @@ async function sendExecutedAgreementEmail(input: SendExecutedAgreementEmailInput
       from: config.from,
       reply_to: "partners@aframedico.com",
       to: [input.toEmail],
+      // AfraMedico keeps its own copy of every executed agreement sent.
+      bcc: ["partners@aframedico.com"],
       subject: `Your AfraMedico Partner Agreement is fully executed -- ${input.contractId}`,
       text: `Dear ${input.toName ?? "Partner"},\n\nYour AfraMedico Referral Partner Agreement (Contract ID ${input.contractId}) has been fully executed by both parties. The signed agreement is attached as a PDF, and is also available any time from your secure partner dashboard: ${input.dashboardUrl}\n\n-- AfraMedico Partner Network`,
       html: `<p>Dear ${input.toName ?? "Partner"},</p><p>Your AfraMedico Referral Partner Agreement (Contract ID <strong>${input.contractId}</strong>) has been fully executed by both parties.</p><p>The signed agreement is attached as a PDF. You can also access it any time from your secure partner dashboard:</p><p><a href="${input.dashboardUrl}">${input.dashboardUrl}</a></p><p>-- AfraMedico Partner Network</p>`,

@@ -272,10 +272,13 @@ serve(async (req) => {
       if (signed !== true) {
         return json({ success: true, already_signed: true, status: 'pending_aframedico_signature' });
       }
-      if (partnerSignerTitle) {
+      const partnerSignerName = profile.entity_type === 'organization'
+        ? (profile.authorized_representative_name ?? profile.legal_full_name)
+        : profile.legal_full_name;
+      {
         const { error: titleError } = await admin
           .from('partner_agreements')
-          .update({ signer_title: partnerSignerTitle })
+          .update({ signer_name: partnerSignerName ?? null, signer_title: partnerSignerTitle || null })
           .eq('id', agreement.id)
           .eq('partner_id', partner.id);
         if (titleError) console.error('partner signer title update failed', titleError);

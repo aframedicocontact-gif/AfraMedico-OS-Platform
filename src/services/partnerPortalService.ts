@@ -29,6 +29,7 @@ type StrokePoint = { x: number; y: number; t: number };
 
 export async function signPartnerAgreementV2(input: {
   signature_strokes: StrokePoint[][];
+  signer_title?: string;
   accepted_agreement: boolean;
   accepted_electronic_signature: boolean;
   accepted_privacy: boolean;

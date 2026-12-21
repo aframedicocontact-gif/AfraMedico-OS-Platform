@@ -213,7 +213,7 @@ export async function generateExecutedAgreementPdf(input: ExecutedAgreementPdfIn
 
   const partnerMetaRows: Array<[string, string]> = [
     ["Signer:", safeName(input.partnerSignerName)],
-    ["Title:", input.partnerSignerTitle ?? "N/A"],
+    ["Title:", input.partnerSignerTitle?.trim() || "\u2014"],
     ["Signed (UTC):", input.partnerSignedAt],
     ["Auth Method:", input.partnerAuthMethod],
   ];

@@ -55,6 +55,7 @@ export function PartnerDashboard({ onSignOut, onProfileIncomplete }: Props) {
   const [acceptAgreement, setAcceptAgreement] = useState(false);
   const [acceptSignature, setAcceptSignature] = useState(false);
   const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+  const [signerTitle, setSignerTitle] = useState("");
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -87,10 +88,15 @@ export function PartnerDashboard({ onSignOut, onProfileIncomplete }: Props) {
       setError("Draw your signature to sign the Agreement.");
       return;
     }
+    if (data?.profile.entity_type === "organization" && !signerTitle.trim()) {
+      setError("Enter your title or role at the organization.");
+      return;
+    }
     setSaving(true);
     setError(null);
     const result = await signPartnerAgreementV2({
       signature_strokes: padRef.current.getStrokes(),
+      signer_title: signerTitle.trim() || undefined,
       accepted_agreement: acceptAgreement,
       accepted_electronic_signature: acceptSignature,
       accepted_privacy: acceptPrivacy,
@@ -190,6 +196,8 @@ export function PartnerDashboard({ onSignOut, onProfileIncomplete }: Props) {
               acceptAgreement={acceptAgreement}
               acceptSignature={acceptSignature}
               acceptPrivacy={acceptPrivacy}
+              signerTitle={signerTitle}
+              setSignerTitle={setSignerTitle}
               setAcceptAgreement={setAcceptAgreement}
               setAcceptSignature={setAcceptSignature}
               setAcceptPrivacy={setAcceptPrivacy}
@@ -280,6 +288,8 @@ type AgreementPanelProps = {
   acceptAgreement: boolean;
   acceptSignature: boolean;
   acceptPrivacy: boolean;
+  signerTitle: string;
+  setSignerTitle: (value: string) => void;
   setAcceptAgreement: (value: boolean) => void;
   setAcceptSignature: (value: boolean) => void;
   setAcceptPrivacy: (value: boolean) => void;
@@ -290,6 +300,7 @@ type AgreementPanelProps = {
 function AgreementPanel(props: AgreementPanelProps) {
   const { data } = props;
   const canSubmit = data.agreement.status === "pending_partner_signature" || data.agreement.status === "pending_signature";
+  const titleRequired = data.profile.entity_type === "organization";
   return (
     <Card>
       <CardHeader><CardTitle>{data.agreement.title}</CardTitle></CardHeader>
@@ -305,6 +316,18 @@ function AgreementPanel(props: AgreementPanelProps) {
                 {data.profile.authorized_representative_name ?? data.profile.legal_full_name}
               </p>
             </div>
+            <label className="block space-y-1">
+              <span className="text-sm font-medium">
+                Title / Role{titleRequired ? " *" : " (optional)"}
+              </span>
+              <Input
+                value={props.signerTitle}
+                onChange={(event) => props.setSignerTitle(event.target.value)}
+                maxLength={160}
+                required={titleRequired}
+                placeholder={titleRequired ? "e.g. Director, Owner, Manager" : "e.g. Registered Nurse, Physician, Consultant"}
+              />
+            </label>
             <SignaturePad ref={props.padRef} label="Your signature" onChange={props.onPadChange} />
             <Check checked={props.acceptAgreement} setChecked={props.setAcceptAgreement}>
               I have read and accept the Agreement, including the 40% commission and invoice terms.
@@ -315,7 +338,7 @@ function AgreementPanel(props: AgreementPanelProps) {
             <Check checked={props.acceptPrivacy} setChecked={props.setAcceptPrivacy}>
               I will protect patient information and use the secure AfraMedico process.
             </Check>
-            <Button disabled={props.saving || props.padEmpty || !props.acceptAgreement || !props.acceptSignature || !props.acceptPrivacy} type="submit">
+            <Button disabled={props.saving || props.padEmpty || (titleRequired && !props.signerTitle.trim()) || !props.acceptAgreement || !props.acceptSignature || !props.acceptPrivacy} type="submit">
               {props.saving ? "Signing..." : "Sign Agreement"}
             </Button>
           </form>

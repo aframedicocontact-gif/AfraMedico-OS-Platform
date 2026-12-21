@@ -10,6 +10,8 @@ const SCROLLBAR_CLASSES =
 export function KanbanBoard({ className, children, ...props }: HTMLAttributes<HTMLDivElement>) {
   const topRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const driver = useRef<HTMLDivElement | null>(null);
+  const driverTimer = useRef<number | undefined>(undefined);
   const [contentWidth, setContentWidth] = useState(0);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
@@ -17,7 +19,9 @@ export function KanbanBoard({ className, children, ...props }: HTMLAttributes<HT
   function updateState() {
     const board = boardRef.current;
     if (!board) return;
-    setContentWidth(board.scrollWidth);
+    // Match the top bar's scroll range to the board's, even though the top bar is narrower.
+    const topWidth = topRef.current?.clientWidth ?? board.clientWidth;
+    setContentWidth(board.scrollWidth - board.clientWidth + topWidth);
     setCanLeft(board.scrollLeft > 4);
     setCanRight(board.scrollLeft + board.clientWidth < board.scrollWidth - 4);
   }
@@ -32,19 +36,33 @@ export function KanbanBoard({ className, children, ...props }: HTMLAttributes<HT
     return () => observer.disconnect();
   }, []);
 
+  const overflowing = canLeft || canRight;
+
+  // The top bar only mounts once overflow is detected; re-measure so its range matches.
+  useEffect(() => {
+    if (overflowing) updateState();
+  }, [overflowing]);
+
   function mirror(from: HTMLDivElement | null, to: HTMLDivElement | null) {
     if (!from || !to) return;
-    if (Math.abs(to.scrollLeft - from.scrollLeft) > 1) to.scrollLeft = from.scrollLeft;
+    // Only the element the user (or a button) is scrolling drives the other one;
+    // echo events from the mirrored element are ignored so smooth scrolling isn't cancelled.
+    if (driver.current && driver.current !== from) return;
+    driver.current = from;
+    window.clearTimeout(driverTimer.current);
+    driverTimer.current = window.setTimeout(() => {
+      driver.current = null;
+    }, 150);
+    to.scrollLeft = from.scrollLeft;
     updateState();
   }
 
   function scrollByPage(direction: 1 | -1) {
     const board = boardRef.current;
     if (!board) return;
+    driver.current = board;
     board.scrollBy({ left: direction * Math.max(300, board.clientWidth * 0.8), behavior: "smooth" });
   }
-
-  const overflowing = canLeft || canRight;
 
   return (
     <div className="space-y-2">

@@ -13,8 +13,8 @@ import { buildActivationEmail } from "./activation-email.ts";
 // organization-scoped table directly.
 //
 // This function never returns a session, access token, refresh token, OTP,
-// or raw action link to the caller — the partner authenticates entirely
-// through the email Supabase's own Auth email delivery sends.
+// invite token or action link to the caller — the partner authenticates
+// entirely through the emailed permanent invite link (see generateInviteToken).
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -98,23 +98,32 @@ async function markProspectInvited(adminClient: AdminClient, email: string, part
   if (error) console.warn('partner prospect invite mark failed:', error.message);
 }
 
-async function sendActivationEmail(adminClient: AdminClient, email: string, name: string | null) {
+// Permanent invite link. Supabase magic links expire (max 24h) and partners
+// often open the email days later, so the email carries a stable
+// /partner/activate?invite=<token> URL instead. The public
+// redeem-partner-invite function looks the token up by its SHA-256 hash and
+// mints a fresh magic link at click time. Only the hash is stored; a resend
+// rotates it, so an older email's link stops working.
+function generateInviteToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function inviteUrl(token: string): string {
+  return `${PARTNER_ACTIVATE_REDIRECT_URL}?invite=${token}`;
+}
+
+async function sendActivationEmail(email: string, name: string | null, activationUrl: string) {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
 
-  // Generate the authentication link without invoking Supabase Auth email.
-  // This keeps all partner delivery on one provider and removes the duplicate
-  // DreamHost password configuration from Auth and Edge Function secrets.
-  const { data: linkData, error: linkError } = await adminClient.auth.admin.generateLink({
-    type: 'magiclink',
-    email,
-    options: { redirectTo: PARTNER_ACTIVATE_REDIRECT_URL },
-  });
-  if (linkError || !linkData?.properties?.action_link) {
-    throw linkError ?? new Error('Supabase did not generate an activation link');
-  }
-
-  const emailContent = buildActivationEmail(name, linkData.properties.action_link);
+  const emailContent = buildActivationEmail(name, activationUrl);
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -320,6 +329,9 @@ serve(async (req) => {
       return json({ error: 'Failed to check existing account for this email' }, 500);
     }
 
+    const inviteToken = generateInviteToken();
+    const inviteTokenHash = await sha256Hex(inviteToken);
+
     let authUserId: string;
     // Always 'magic_link_email': both branches below create/find the auth
     // user first and then send Supabase's native OTP email, never the
@@ -352,6 +364,7 @@ serve(async (req) => {
           status: 'invited',
           invited_by: callerData.user.id,
           invited_at: new Date().toISOString(),
+          invite_token_hash: inviteTokenHash,
         },
         { onConflict: 'partner_id' },
       );
@@ -373,7 +386,7 @@ serve(async (req) => {
       // delivers it by email using the project's already-configured Auth
       // email delivery.
       try {
-        await sendActivationEmail(adminClient, intake.email, intake.full_name ?? partner.name ?? null);
+        await sendActivationEmail(intake.email, intake.full_name ?? partner.name ?? null, inviteUrl(inviteToken));
         await markProspectInvited(adminClient, intake.email, partner.id);
       } catch (otpError) {
         console.error('activation email dispatch failed:', otpError);
@@ -459,12 +472,23 @@ serve(async (req) => {
         return json({ error: 'Failed to configure invited user access' }, 500);
       }
 
+      // Store the rotated token hash before the email goes out, so the link
+      // in the email always resolves.
+      const { error: tokenErr } = await adminClient
+        .from('partner_auth_links')
+        .update({ invite_token_hash: inviteTokenHash })
+        .eq('partner_id', partner.id);
+      if (tokenErr) {
+        console.error('partner_auth_links invite token update error:', tokenErr);
+        return json({ error: 'Failed to record activation link' }, 500);
+      }
+
       // Send Supabase's native magic-link email. shouldCreateUser is
       // explicitly false since the user already exists. This does not
       // return the generated link to the caller -- Supabase delivers it by
       // email using the project's already-configured Auth email delivery.
       try {
-        await sendActivationEmail(adminClient, intake.email, intake.full_name ?? partner.name ?? null);
+        await sendActivationEmail(intake.email, intake.full_name ?? partner.name ?? null, inviteUrl(inviteToken));
         await markProspectInvited(adminClient, intake.email, partner.id);
       } catch (otpError) {
         console.error('activation email dispatch failed:', otpError);

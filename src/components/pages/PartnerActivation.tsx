@@ -13,6 +13,7 @@ import {
 import {
   completePartnerActivationProfile,
   getOwnActivationProfile,
+  redeemPartnerInvite,
   touchPartnerActivation,
 } from "../../services/partnerActivationService";
 import type {
@@ -36,6 +37,13 @@ type Stage = "adopting" | "loading" | "invalid" | "revoked" | "form" | "password
 // client, and there is no partner-facing PostgREST policy on any table.
 export function PartnerActivation({ onDone, onDashboard }: PartnerActivationProps) {
   const inviteTokens = useMemo(() => getPasswordRecoveryTokensFromLocation(), []);
+  // Permanent invite link from the activation email (?invite=<token>). It is
+  // exchanged for a fresh magic link at click time, so it never expires the
+  // way a Supabase magic link does.
+  const permanentInvite = useMemo(
+    () => new URLSearchParams(window.location.search).get("invite"),
+    [],
+  );
   const [stage, setStage] = useState<Stage>("adopting");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -58,6 +66,23 @@ export function PartnerActivation({ onDone, onDashboard }: PartnerActivationProp
     let cancelled = false;
 
     async function establishSessionAndLoad() {
+      if (permanentInvite && !inviteTokens?.accessToken) {
+        const redeemed = await redeemPartnerInvite(permanentInvite);
+        if (cancelled) return;
+        if (redeemed.data) {
+          window.location.replace(redeemed.data);
+          return;
+        }
+        window.history.replaceState({}, "", "/partner/activate");
+        if (redeemed.error === "invite_revoked") {
+          setStage("revoked");
+        } else {
+          setStatusMessage(redeemed.message);
+          setStage("invalid");
+        }
+        return;
+      }
+
       if (inviteTokens?.accessToken) {
         try {
           await adoptSessionFromTokens(inviteTokens);
@@ -223,8 +248,8 @@ export function PartnerActivation({ onDone, onDashboard }: PartnerActivationProp
     return (
       <ActivationShell>
         <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          {statusMessage ?? "This activation link is invalid or has expired."} Ask your Growth OS
-          contact to resend your activation invite.
+          {statusMessage ?? "This activation link is no longer valid."} If you need help, reply to
+          your invitation email or contact partners@aframedico.com.
         </div>
         <Button className="mt-4" type="button" variant="secondary" onClick={onDone}>
           Back to Login

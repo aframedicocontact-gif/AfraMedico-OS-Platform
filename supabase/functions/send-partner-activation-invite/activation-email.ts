@@ -84,7 +84,7 @@ export function buildActivationEmail(name: string | null, actionLink: string) {
   <tr><td style="padding:12px 34px 8px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7f2;border:1px solid #efe6da;border-radius:10px;">
       <tr><td style="padding:14px 16px;font-size:13px;line-height:1.55;color:${MUTED};">
-        <strong style="color:${INK};">This link is personal and expires after a short time.</strong> Please do not forward it. If it has expired, simply reply to this email and we will send you a new one.
+        <strong style="color:${INK};">This link is personal to you.</strong> Please do not forward it. It stays valid until you complete your registration. If it does not work, simply reply to this email and we will send you a new one.
       </td></tr>
     </table>
   </td></tr>
@@ -125,7 +125,7 @@ ${STEPS.map(([t, b], i) => `${i + 1}. ${t}: ${b}`).join('\n')}
 Activate your partner account:
 ${actionLink}
 
-This link is personal and expires after a short time. Please do not forward it. If it has expired, reply to this email and we will send you a new one.
+This link is personal to you. Please do not forward it. It stays valid until you complete your registration. If it does not work, reply to this email and we will send you a new one.
 
 Questions? WhatsApp +1 647 643 3599 | Toll-free +1 855 328 6065 | partners@aframedico.com
 

@@ -76,3 +76,25 @@ export async function completePartnerActivationProfile(
 
   return { data: result.data, error: null };
 }
+
+// Public: exchanges the permanent ?invite=<token> from the activation email
+// for a fresh, short-lived Supabase magic link (redeem-partner-invite).
+export async function redeemPartnerInvite(
+  token: string,
+): Promise<{ data: string | null; error: string | null; message: string | null }> {
+  const result = await callSupabaseFunction<{ action_link?: string; error?: string; message?: string }>(
+    "redeem-partner-invite",
+    { token },
+  );
+  if (result.data?.action_link) {
+    return { data: result.data.action_link, error: null, message: null };
+  }
+  logWarning("redeemPartnerInvite", result.error ?? "no action link");
+  if (result.status === 403) {
+    return { data: null, error: "invite_revoked", message: null };
+  }
+  if (result.status === 410) {
+    return { data: null, error: "already_activated", message: "Your account is already set up. Please sign in." };
+  }
+  return { data: null, error: result.error ?? "invalid_invite", message: null };
+}

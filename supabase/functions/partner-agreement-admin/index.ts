@@ -249,7 +249,10 @@ async function generateExecutedAgreementPdf(input: ExecutedAgreementPdfInput): P
   drawHeading("Agreement Text");
   drawParagraph(input.agreementText);
 
-  newPage();
+  // Keep the signatures on the last text page when they fit; only the whole
+  // heading + two-column block moves to a new page.
+  y -= 12;
+  ensureSpace(HEADING_SIZE + 10 + LINE_HEIGHT + 4 + 70 + 8 + 11 * 4 + 10);
   drawHeading("Signatures");
 
   // Compact, side-by-side signature columns.

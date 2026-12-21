@@ -45,6 +45,7 @@ import { OutreachWorkspace } from "../components/pages/OutreachWorkspace";
 import { OperationsCenter } from "../components/pages/OperationsCenter";
 import { PartnerActivation } from "../components/pages/PartnerActivation";
 import { PartnerAgreementVerify } from "../components/pages/PartnerAgreementVerify";
+import { PartnerUnsubscribe } from "../components/pages/PartnerUnsubscribe";
 import { PartnerAcquisitionPipeline } from "../components/pages/PartnerAcquisitionPipeline";
 import { PartnerDashboard } from "../components/pages/PartnerDashboard";
 import { PatientsPage } from "../components/pages/PatientsPage";
@@ -85,6 +86,7 @@ export type AppView =
   | { name: "reset-password" }
   | { name: "partner-activate" }
   | { name: "partner-verify"; code: string }
+  | { name: "partner-unsubscribe"; token: string }
   | { name: "partner-dashboard" }
   | { name: "dashboard" }
   | { name: "platform-organizations" }
@@ -216,7 +218,8 @@ export function App() {
       isPartnerPortalSession &&
       view.name !== "partner-activate" &&
       view.name !== "partner-dashboard" &&
-      view.name !== "partner-verify"
+      view.name !== "partner-verify" &&
+      view.name !== "partner-unsubscribe"
     ) {
       window.history.replaceState({}, "", "/partner/dashboard");
       setView({ name: "partner-dashboard" });
@@ -401,6 +404,10 @@ export function App() {
 
   if (view.name === "partner-verify") {
     return <PartnerAgreementVerify code={view.code} />;
+  }
+
+  if (view.name === "partner-unsubscribe") {
+    return <PartnerUnsubscribe token={view.token} />;
   }
 
   if (view.name === "partner-activate") {
@@ -712,6 +719,10 @@ function resolveViewFromPathname(pathname: string): AppView {
     return { name: "partner-dashboard" };
   }
 
+  if (pathname === "/unsubscribe") {
+    return { name: "partner-unsubscribe", token: new URLSearchParams(window.location.search).get("t") ?? "" };
+  }
+
   if (pathname.startsWith("/verify/")) {
     const code = pathname.replace("/verify/", "").trim();
     if (code) {
@@ -771,7 +782,8 @@ function isPublicView(viewName: AppView["name"]) {
     viewName === "login" ||
     viewName === "reset-password" ||
     viewName === "partner-activate" ||
-    viewName === "partner-verify"
+    viewName === "partner-verify" ||
+    viewName === "partner-unsubscribe"
   );
 }
 

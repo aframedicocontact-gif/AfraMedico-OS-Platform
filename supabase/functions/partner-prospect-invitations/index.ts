@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createUnsubscribeToken } from "../_shared/unsubscribeToken.ts";
 
 // Prevent denomailer network errors from crashing the Deno runtime.
 // Without this, an SMTP connection failure can emit an unhandled rejection
@@ -17,6 +18,11 @@ const corsHeaders = {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const applicationUrl = "https://www.aframedico.com/global-referral-partner-network";
+// CASL: every outreach email names the sender, gives the postal address
+// published on aframedico.com, and carries a working unsubscribe link.
+const postalAddress = "AfraMedico, 3760 14th Avenue, Unit 600, Markham, ON L3R 3T7, Canada";
+const unsubscribePageUrl = "https://afra-medico-os-platform.vercel.app/unsubscribe";
+const unsubscribeEndpoint = `${Deno.env.get("SUPABASE_URL") ?? ""}/functions/v1/partner-unsubscribe`;
 const sponsorshipSentence =
   "Selected and approved Referral Partners may be considered for AfraMedico-sponsored enrollment in the Cross-Border Healthcare Coordination & Medical Tourism Management course delivered by Richmond Hill College.";
 const employmentDisclaimer =
@@ -185,7 +191,6 @@ const nurseHtml = `
 <p>If you have questions, simply reply to this email, or call or WhatsApp us at +1 647 643 3599 (toll-free +1 855 328 6065).</p>
 <p>With respect and appreciation,</p>
 <p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico<br>Nurse, 30+ years in critical care and international patient case management</p>
-<p style="font-size:12px;color:#64748b;margin-top:28px;">You are receiving this one-time invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.</p>
 `;
 
 const nurseText = `Dear {{full_name}},
@@ -216,9 +221,7 @@ With respect and appreciation,
 
 Soheil Najafi Mehri
 Founder and CEO, AfraMedico
-Nurse, 30+ years in critical care and international patient case management
-
-You are receiving this one-time invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.`;
+Nurse, 30+ years in critical care and international patient case management`;
 
 function renderEmail(prospect: Prospect) {
   if (isNurseProspect(prospect)) {
@@ -589,17 +592,40 @@ function logSmtpDiagnostic(
   }));
 }
 
+function consentReason(prospect: Prospect) {
+  if (isNurseProspect(prospect)) {
+    return "You are receiving this one-time invitation because your professional contact details are publicly listed and the invitation relates to your nursing role.";
+  }
+  if (isOrganizationProspect(prospect)) {
+    return "You are receiving this one-time invitation because your organization's contact details are publicly listed and the invitation relates to its patient services.";
+  }
+  return "You are receiving this email because you applied for a position with AfraMedico.";
+}
+
+// Adds the CASL footer (reason, unsubscribe link, postal address) to both
+// the HTML and the plain-text version of any outreach email.
+function withComplianceFooter(email: ReturnType<typeof renderEmail>, prospect: Prospect, unsubscribeUrl: string) {
+  const reason = consentReason(prospect);
+  const htmlFooter = `<p style="font-size:12px;color:#64748b;margin-top:28px;border-top:1px solid #e2e8f0;padding-top:14px;">${escapeHtml(reason)} If you would prefer not to hear from us, <a href="${escapeHtml(unsubscribeUrl)}" style="color:#047857;">unsubscribe here</a> or reply "unsubscribe" and we will not contact you again.<br>${escapeHtml(postalAddress)}</p>`;
+  const marker = "</td></tr></table></td></tr></table></body>";
+  const html = email.html.includes(marker) ? email.html.replace(marker, `${htmlFooter}${marker}`) : `${email.html}${htmlFooter}`;
+  const text = `${email.text}\n\n---\n${reason} If you would prefer not to hear from us, unsubscribe here: ${unsubscribeUrl}\nor reply "unsubscribe" and we will not contact you again.\n${postalAddress}`;
+  return { ...email, html, text };
+}
+
 async function sendTestPreviewEmail(testEmail: string, prospect: Prospect) {
-  const email = renderEmail(prospect);
+  // Test copies go to staff: their link must not opt the sample prospect out.
+  const email = withComplianceFooter(renderEmail(prospect), prospect, `${unsubscribePageUrl}?t=test`);
   await sendPartnerEmail(testEmail, email.subject, email.text, email.html);
 }
 
 async function sendInvitationEmail(prospect: Prospect) {
-  const email = renderEmail(prospect);
-  await sendPartnerEmail(prospect.email, email.subject, email.text, email.html);
+  const token = await createUnsubscribeToken(prospect.id, SUPABASE_SERVICE_ROLE_KEY);
+  const email = withComplianceFooter(renderEmail(prospect), prospect, `${unsubscribePageUrl}?t=${encodeURIComponent(token)}`);
+  await sendPartnerEmail(prospect.email, email.subject, email.text, email.html, `${unsubscribeEndpoint}?t=${encodeURIComponent(token)}`);
 }
 
-async function sendPartnerEmail(to: string, subject: string, text: string, html: string) {
+async function sendPartnerEmail(to: string, subject: string, text: string, html: string, oneClickUnsubscribeUrl?: string) {
   const apiKey = Deno.env.get("RESEND_API_KEY");
   if (!apiKey) throw new SmtpFailure("EMAIL_PROVIDER_CONFIG_INCOMPLETE", "Email provider is not configured.");
   const response = await fetch("https://api.resend.com/emails", {
@@ -612,6 +638,13 @@ async function sendPartnerEmail(to: string, subject: string, text: string, html:
       subject,
       text,
       html,
+      // Lets Gmail/Outlook show their own "Unsubscribe" button (RFC 8058).
+      headers: oneClickUnsubscribeUrl
+        ? {
+          "List-Unsubscribe": `<${oneClickUnsubscribeUrl}>, <mailto:partners@aframedico.com?subject=unsubscribe>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
+        : { "List-Unsubscribe": "<mailto:partners@aframedico.com?subject=unsubscribe>" },
     }),
   });
   const payload = await response.json().catch(() => ({}));

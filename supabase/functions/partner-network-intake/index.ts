@@ -70,6 +70,20 @@ function normalizeEmail(v: unknown): string | null {
   return typeof v === 'string' && v.trim().length > 0 ? v.trim().toLowerCase() : null;
 }
 
+const ORGANIZATION_CATEGORIES = new Set([
+  'clinic owner or representative',
+  'settlement or community organization representative',
+  'clinic',
+]);
+
+function partnerDisplayName(body: Record<string, unknown>): string {
+  const fullName = asNullableString(body.full_name);
+  const orgName = asNullableString(body.organization_name);
+  const category = (asNullableString(body.applicant_category) ?? '').trim().toLowerCase();
+  if (orgName && ORGANIZATION_CATEGORIES.has(category)) return orgName;
+  return fullName ?? orgName ?? '';
+}
+
 function makePartnerCode(sourceApplicationId: string): string {
   return `NET-${sourceApplicationId.replace(/-/g, '').slice(0, 10).toUpperCase()}`;
 }
@@ -138,9 +152,11 @@ serve(async (req) => {
       .insert({
         organization_id: GROWTH_OS_DEFAULT_ORGANIZATION_ID,
         partner_code: makePartnerCode(sourceApplicationId),
-        // The applicant is the contracting party, so the partner is named after
-        // the person. Their workplace stays in partner_network_intake.organization_name.
-        name: asNullableString(body.full_name) ?? (body.organization_name as string),
+        // Applicants who represent an organization (clinic, settlement org) are
+        // named after the organization; everyone else is an individual partner
+        // named after the person, with their workplace kept in the intake row.
+        // partner-activation later sets the final legal name from the profile.
+        name: partnerDisplayName(body),
         type: asNullableString(body.applicant_category),
         country: asNullableString(body.country),
         // A website applicant enters the same lifecycle as any other

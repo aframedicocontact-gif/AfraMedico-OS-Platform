@@ -251,7 +251,9 @@ serve(async (req) => {
     // later, separate contract-signing phase.
     const { error: lifecycleErr } = await adminClient
       .from('partners')
-      .update({ lifecycle_stage: 'profile_completed' })
+      // The legal name on the profile is the contracting party: the person for
+      // an individual partner, the organization for an organization partner.
+      .update({ lifecycle_stage: 'profile_completed', name: legalFullName.trim() })
       .eq('id', partner.id);
     if (lifecycleErr) {
       console.error('partners lifecycle update error:', lifecycleErr);

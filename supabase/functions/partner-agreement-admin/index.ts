@@ -7,8 +7,9 @@ import QRCode from "https://esm.sh/qrcode@1.5.3?target=deno";
 // requires an authenticated organization_administrator session (never a
 // partner-portal session) and only ever operates within the caller's own
 // organization_id. Countersignature is the sole path that can move an
-// agreement to fully_executed -- there is no pre-stored company signature
-// anywhere in this schema; the admin must draw one on every countersign.
+// agreement to fully_executed. The admin either draws a signature on every
+// countersign, or applies the organization's saved signature + stamp images
+// (organization_signature_assets, private storage, service-role only).
 //
 // The PDF-rendering and email-delivery helpers below are inlined from
 // _shared/partnerAgreementPdf.ts and _shared/partnerAgreementEmail.ts
@@ -29,10 +30,11 @@ const SIGNATURE_BOX = { width: 600, height: 200 };
 // typography) changes in a way that would make a re-render of the same
 // immutable agreement/signature data look different from a prior artifact.
 // Printed in the PDF footer/certificate and stored on each PDF artifact row.
-const PDF_RENDERER_VERSION = "v2";
+const PDF_RENDERER_VERSION = "v3";
 
 type StrokePoint = { x: number; y: number; t: number };
 type Strokes = StrokePoint[][];
+type SignatureImage = { bytes: Uint8Array; kind: "png" | "jpg" };
 
 interface ExecutedAgreementPdfInput {
   contractId: string;
@@ -52,6 +54,8 @@ interface ExecutedAgreementPdfInput {
   companySignerTitle: string;
   companySignedAt: string;
   companySignatureStrokes: Strokes;
+  companySignatureImage?: SignatureImage | null;
+  companyStampImage?: SignatureImage | null;
   companyAuthMethod: string;
   companySignatureEventId: string | null;
   verificationCode: string;
@@ -123,6 +127,55 @@ function drawSignatureBox(page: PDFPage, strokes: Strokes, x: number, yTop: numb
         color: ink,
       });
     }
+  }
+}
+
+// Saved-image countersignature: signature fitted into the left part of the
+// box, company stamp fitted into the right part, both aspect-preserving.
+async function drawSignatureImageBox(
+  doc: PDFDocument,
+  page: PDFPage,
+  signature: SignatureImage,
+  stamp: SignatureImage | null | undefined,
+  x: number,
+  yTop: number,
+  boxWidth: number,
+  boxHeight: number,
+) {
+  page.drawRectangle({
+    x,
+    y: yTop - boxHeight,
+    width: boxWidth,
+    height: boxHeight,
+    borderColor: rgb(0.75, 0.75, 0.75),
+    borderWidth: 0.75,
+  });
+  const embed = (img: SignatureImage) => (img.kind === "png" ? doc.embedPng(img.bytes) : doc.embedJpg(img.bytes));
+  const pad = 4;
+  const stampSize = stamp ? boxHeight - pad * 2 : 0;
+  const sigAreaWidth = boxWidth - pad * 2 - (stamp ? stampSize + pad : 0);
+  const sigAreaHeight = boxHeight - pad * 2;
+  const sigImage = await embed(signature);
+  const sigScale = Math.min(sigAreaWidth / sigImage.width, sigAreaHeight / sigImage.height);
+  const sigW = sigImage.width * sigScale;
+  const sigH = sigImage.height * sigScale;
+  page.drawImage(sigImage, {
+    x: x + pad + (sigAreaWidth - sigW) / 2,
+    y: yTop - pad - sigAreaHeight + (sigAreaHeight - sigH) / 2,
+    width: sigW,
+    height: sigH,
+  });
+  if (stamp) {
+    const stampImage = await embed(stamp);
+    const stScale = Math.min(stampSize / stampImage.width, stampSize / stampImage.height);
+    const stW = stampImage.width * stScale;
+    const stH = stampImage.height * stScale;
+    page.drawImage(stampImage, {
+      x: x + boxWidth - pad - stampSize + (stampSize - stW) / 2,
+      y: yTop - pad - stampSize + (stampSize - stH) / 2,
+      width: stW,
+      height: stH,
+    });
   }
 }
 
@@ -249,7 +302,11 @@ async function generateExecutedAgreementPdf(input: ExecutedAgreementPdfInput): P
 
   const boxTopY = y;
   drawSignatureBox(page, input.partnerSignatureStrokes, partnerColX, boxTopY, SIG_BOX_WIDTH, SIG_BOX_HEIGHT);
-  drawSignatureBox(page, input.companySignatureStrokes, companyColX, boxTopY, SIG_BOX_WIDTH, SIG_BOX_HEIGHT);
+  if (input.companySignatureImage) {
+    await drawSignatureImageBox(doc, page, input.companySignatureImage, input.companyStampImage, companyColX, boxTopY, SIG_BOX_WIDTH, SIG_BOX_HEIGHT);
+  } else {
+    drawSignatureBox(page, input.companySignatureStrokes, companyColX, boxTopY, SIG_BOX_WIDTH, SIG_BOX_HEIGHT);
+  }
   y -= SIG_BOX_HEIGHT + 8;
 
   const partnerMetaEndY = drawColumnMeta(partnerColX, y, partnerMetaRows);
@@ -433,6 +490,72 @@ async function sha256Bytes(bytes: Uint8Array) {
 
 type AdminClient = ReturnType<typeof createClient>;
 
+const SIGNATURE_ASSET_BUCKET = 'partner-agreements';
+const MAX_SIGNATURE_ASSET_BYTES = 2 * 1024 * 1024;
+
+function detectImageKind(bytes: Uint8Array): 'png' | 'jpg' | null {
+  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png';
+  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
+  return null;
+}
+
+function decodeBase64Image(value: unknown): { bytes: Uint8Array; kind: 'png' | 'jpg' } | null {
+  if (typeof value !== 'string' || !value) return null;
+  const raw = value.includes(',') ? value.slice(value.indexOf(',') + 1) : value;
+  if (raw.length > Math.ceil(MAX_SIGNATURE_ASSET_BYTES * 4 / 3) + 8) return null;
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+  if (bytes.length === 0 || bytes.length > MAX_SIGNATURE_ASSET_BYTES) return null;
+  const kind = detectImageKind(bytes);
+  return kind ? { bytes, kind } : null;
+}
+
+async function downloadSignatureAsset(admin: AdminClient, path: string | null | undefined): Promise<SignatureImage | null> {
+  if (!path) return null;
+  const { data, error } = await admin.storage.from(SIGNATURE_ASSET_BUCKET).download(path);
+  if (error || !data) {
+    console.error('signature asset download failed', path, error);
+    return null;
+  }
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  const kind = detectImageKind(bytes);
+  return kind ? { bytes, kind } : null;
+}
+
+// deno-lint-ignore no-explicit-any
+async function loadCompanySignatureImages(admin: AdminClient, agreementRow: any) {
+  if (agreementRow.company_signature_method !== 'saved_signature_image' || !agreementRow.company_signature_image_path) {
+    return { companySignatureImage: null, companyStampImage: null };
+  }
+  const [companySignatureImage, companyStampImage] = await Promise.all([
+    downloadSignatureAsset(admin, agreementRow.company_signature_image_path),
+    downloadSignatureAsset(admin, agreementRow.company_stamp_image_path),
+  ]);
+  if (!companySignatureImage) throw new Error('Saved company signature image could not be loaded');
+  return { companySignatureImage, companyStampImage };
+}
+
+// deno-lint-ignore no-explicit-any
+async function signatureAssetsResponse(admin: AdminClient, row: any) {
+  const sign = async (path: string | null | undefined) => {
+    if (!path) return null;
+    const { data } = await admin.storage.from(SIGNATURE_ASSET_BUCKET).createSignedUrl(path, 600);
+    return data?.signedUrl ?? null;
+  };
+  return {
+    has_signature: Boolean(row?.signature_image_path),
+    has_stamp: Boolean(row?.stamp_image_path),
+    signature_url: await sign(row?.signature_image_path),
+    stamp_url: await sign(row?.stamp_image_path),
+    default_signer_title: row?.default_signer_title ?? null,
+    updated_at: row?.updated_at ?? null,
+  };
+}
+
 // Resolves the verified partner signer's legal name without ever trusting a
 // client-supplied value at PDF-generation time. Preference order:
 //   1. agreement.signer_name -- populated by the legacy v1.0 typed-name flow.
@@ -530,6 +653,7 @@ async function finalizePdfAndEmail(admin: AdminClient, agreementRow: any, partne
           companySignerTitle: agreementRow.company_signer_title,
           companySignedAt: agreementRow.company_signed_at,
           companySignatureStrokes: agreementRow.company_signature_strokes ?? [],
+          ...(await loadCompanySignatureImages(admin, agreementRow)),
           companyAuthMethod: 'organization_administrator_session',
           companySignatureEventId: companyEventId,
           verificationCode: agreementRow.verification_code,
@@ -640,7 +764,7 @@ async function attemptEmailDelivery(admin: AdminClient, agreementRow: any, partn
   }
 }
 
-const AGREEMENT_COLUMNS = 'id, organization_id, partner_id, template_id, template_version, agreement_snapshot, agreement_sha256, commission_rate, status, issued_at, signer_name, signer_title, signature_evidence, partner_signed_at, partner_signature_strokes, company_signer_name, company_signer_title, company_signed_at, company_signature_strokes, fully_executed_at, countersigned_by, verification_code, final_pdf_storage_path, final_pdf_sha256, final_pdf_generated_at, final_pdf_email_status';
+const AGREEMENT_COLUMNS = 'id, organization_id, partner_id, template_id, template_version, agreement_snapshot, agreement_sha256, commission_rate, status, issued_at, signer_name, signer_title, signature_evidence, partner_signed_at, partner_signature_strokes, company_signer_name, company_signer_title, company_signed_at, company_signature_strokes, company_signature_method, company_signature_image_path, company_stamp_image_path, company_stamp_image_sha256, fully_executed_at, countersigned_by, verification_code, final_pdf_storage_path, final_pdf_sha256, final_pdf_generated_at, final_pdf_email_status';
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -687,10 +811,94 @@ serve(async (req) => {
 
     const action = body.action;
     if (
-      !['get_agreement', 'countersign_agreement', 'get_download_url', 'resend_email', 'generate_corrected_pdf', 'send_corrected_pdf']
+      !['get_agreement', 'countersign_agreement', 'get_download_url', 'resend_email', 'generate_corrected_pdf', 'send_corrected_pdf',
+        'get_signature_assets', 'save_signature_assets']
         .includes(String(action))
     ) {
       return json({ error: 'Invalid action' }, 400);
+    }
+
+    if (action === 'get_signature_assets' || action === 'save_signature_assets') {
+      const { data: existingAssets, error: assetsError } = await admin
+        .from('organization_signature_assets')
+        .select('signature_image_path, signature_image_sha256, stamp_image_path, stamp_image_sha256, default_signer_title, updated_at')
+        .eq('organization_id', callerOrganizationId)
+        .maybeSingle();
+      if (assetsError) {
+        console.error('signature assets lookup failed', assetsError);
+        return json({ error: 'Unable to load saved signature' }, 500);
+      }
+
+      if (action === 'get_signature_assets') {
+        return json({ success: true, assets: await signatureAssetsResponse(admin, existingAssets) });
+      }
+
+      const hasSignatureInput = body.signature_image_base64 !== undefined && body.signature_image_base64 !== null;
+      const hasStampInput = body.stamp_image_base64 !== undefined && body.stamp_image_base64 !== null;
+      const signature = hasSignatureInput ? decodeBase64Image(body.signature_image_base64) : null;
+      const stamp = hasStampInput ? decodeBase64Image(body.stamp_image_base64) : null;
+      if ((hasSignatureInput && !signature) || (hasStampInput && !stamp)) {
+        return json({ error: 'Images must be PNG or JPG files under 2 MB.' }, 400);
+      }
+
+      const next: Record<string, unknown> = {
+        organization_id: callerOrganizationId,
+        signature_image_path: existingAssets?.signature_image_path ?? null,
+        signature_image_sha256: existingAssets?.signature_image_sha256 ?? null,
+        stamp_image_path: existingAssets?.stamp_image_path ?? null,
+        stamp_image_sha256: existingAssets?.stamp_image_sha256 ?? null,
+        default_signer_title: existingAssets?.default_signer_title ?? null,
+        updated_by: callerData.user.id,
+        updated_at: new Date().toISOString(),
+      };
+
+      const uploadAsset = async (label: 'signature' | 'stamp', img: { bytes: Uint8Array; kind: 'png' | 'jpg' }) => {
+        const hash = await sha256Bytes(img.bytes);
+        // Content-addressed path: never overwrites an image an executed agreement already references.
+        const path = `signature-assets/${callerOrganizationId}/${label}-${hash}.${img.kind}`;
+        const { error: uploadError } = await admin.storage.from(SIGNATURE_ASSET_BUCKET).upload(path, img.bytes, {
+          contentType: img.kind === 'png' ? 'image/png' : 'image/jpeg',
+          upsert: false,
+        });
+        if (uploadError && !/exists|duplicate/i.test(uploadError.message ?? '')) {
+          console.error('signature asset upload failed', uploadError);
+          throw new Error('upload failed');
+        }
+        return { path, hash };
+      };
+
+      try {
+        if (signature) {
+          const { path, hash } = await uploadAsset('signature', signature);
+          next.signature_image_path = path;
+          next.signature_image_sha256 = hash;
+        }
+        if (stamp) {
+          const { path, hash } = await uploadAsset('stamp', stamp);
+          next.stamp_image_path = path;
+          next.stamp_image_sha256 = hash;
+        }
+      } catch {
+        return json({ error: 'Unable to store image' }, 500);
+      }
+      if (body.remove_stamp === true) {
+        next.stamp_image_path = null;
+        next.stamp_image_sha256 = null;
+      }
+      if (typeof body.default_signer_title === 'string') {
+        next.default_signer_title = clean(body.default_signer_title, 160) || null;
+      }
+
+      const { data: savedAssets, error: saveError } = await admin
+        .from('organization_signature_assets')
+        .upsert(next, { onConflict: 'organization_id' })
+        .select('signature_image_path, stamp_image_path, default_signer_title, updated_at')
+        .single();
+      if (saveError) {
+        console.error('signature assets save failed', saveError);
+        return json({ error: 'Unable to save signature' }, 500);
+      }
+      return json({ success: true, assets: await signatureAssetsResponse(admin, savedAssets) });
     }
 
     const partnerId = body.partner_id;
@@ -766,8 +974,9 @@ serve(async (req) => {
         }
 
         const signerTitle = clean(body.signer_title, 160);
+        const useSavedImage = body.signature_mode === 'saved_image';
         const strokes = body.signature_strokes;
-        if (!signerTitle || !isValidStrokes(strokes)) {
+        if (!signerTitle || (!useSavedImage && !isValidStrokes(strokes))) {
           return json({ error: 'Provide your title and draw a signature to countersign.' }, 400);
         }
 
@@ -782,19 +991,55 @@ serve(async (req) => {
           return json({ error: 'Unable to load your verified legal name' }, 500);
         }
 
-        const signatureHash = await sha256(JSON.stringify(strokes));
         const verificationCode = crypto.randomUUID().replaceAll('-', '');
+        let countersigned: unknown = null;
+        let countersignError: unknown = null;
 
-        const { data: countersigned, error: countersignError } = await admin.rpc('countersign_partner_agreement', {
-          p_agreement_id: agreement.id,
-          p_countersigned_by: callerData.user.id,
-          p_organization_id: callerOrganizationId,
-          p_signer_name: adminProfile.full_name,
-          p_signer_title: signerTitle,
-          p_signature_strokes: strokes,
-          p_signature_sha256: signatureHash,
-          p_verification_code: verificationCode,
-        });
+        if (useSavedImage) {
+          const { data: assets } = await admin
+            .from('organization_signature_assets')
+            .select('signature_image_path, signature_image_sha256, stamp_image_path, stamp_image_sha256')
+            .eq('organization_id', callerOrganizationId)
+            .maybeSingle();
+          if (!assets?.signature_image_path) {
+            return json({ error: 'No saved signature found. Upload your signature image first.' }, 400);
+          }
+          // Re-hash the stored bytes server-side; never trust a client-supplied image at signing time.
+          const savedSignature = await downloadSignatureAsset(admin, assets.signature_image_path);
+          const savedStamp = await downloadSignatureAsset(admin, assets.stamp_image_path);
+          if (!savedSignature || (assets.stamp_image_path && !savedStamp)) {
+            return json({ error: 'Saved signature or stamp could not be loaded.' }, 500);
+          }
+          const signatureHash = await sha256Bytes(savedSignature.bytes);
+          const stampHash = savedStamp ? await sha256Bytes(savedStamp.bytes) : null;
+          if (signatureHash !== assets.signature_image_sha256 || (savedStamp && stampHash !== assets.stamp_image_sha256)) {
+            return json({ error: 'Saved signature integrity check failed. Upload it again.' }, 409);
+          }
+          ({ data: countersigned, error: countersignError } = await admin.rpc('countersign_partner_agreement_with_image', {
+            p_agreement_id: agreement.id,
+            p_countersigned_by: callerData.user.id,
+            p_organization_id: callerOrganizationId,
+            p_signer_name: adminProfile.full_name,
+            p_signer_title: signerTitle,
+            p_signature_image_path: assets.signature_image_path,
+            p_signature_sha256: signatureHash,
+            p_stamp_image_path: savedStamp ? assets.stamp_image_path : null,
+            p_stamp_sha256: stampHash,
+            p_verification_code: verificationCode,
+          }));
+        } else {
+          const signatureHash = await sha256(JSON.stringify(strokes));
+          ({ data: countersigned, error: countersignError } = await admin.rpc('countersign_partner_agreement', {
+            p_agreement_id: agreement.id,
+            p_countersigned_by: callerData.user.id,
+            p_organization_id: callerOrganizationId,
+            p_signer_name: adminProfile.full_name,
+            p_signer_title: signerTitle,
+            p_signature_strokes: strokes,
+            p_signature_sha256: signatureHash,
+            p_verification_code: verificationCode,
+          }));
+        }
         if (countersignError || !countersigned) {
           console.error('countersign_partner_agreement failed', countersignError);
           return json({ error: 'Unable to countersign agreement' }, 409);
@@ -859,6 +1104,7 @@ serve(async (req) => {
           companySignerTitle: agreement.company_signer_title,
           companySignedAt: agreement.company_signed_at,
           companySignatureStrokes: agreement.company_signature_strokes ?? [],
+          ...(await loadCompanySignatureImages(admin, agreement)),
           companyAuthMethod: 'organization_administrator_session',
           companySignatureEventId: companyEventId,
           verificationCode: agreement.verification_code,

@@ -58,7 +58,8 @@ export type CountersignPartnerAgreementResponse = {
 export async function countersignPartnerAgreement(input: {
   partner_id: string;
   signer_title: string;
-  signature_strokes: StrokePoint[][];
+  signature_strokes?: StrokePoint[][];
+  signature_mode?: "drawn" | "saved_image";
 }): Promise<PartnerAgreementAdminResult<CountersignPartnerAgreementResponse>> {
   const result = await callSupabaseFunction<CountersignPartnerAgreementResponse>(
     "partner-agreement-admin",
@@ -140,4 +141,46 @@ export async function getPartnerAgreementAdminDownloadUrl(
   }
 
   return { data: result.data, error: null };
+}
+
+export type CompanySignatureAssets = {
+  has_signature: boolean;
+  has_stamp: boolean;
+  signature_url: string | null;
+  stamp_url: string | null;
+  default_signer_title: string | null;
+  updated_at: string | null;
+};
+
+export async function getCompanySignatureAssets(): Promise<PartnerAgreementAdminResult<CompanySignatureAssets>> {
+  const result = await callSupabaseFunction<{ success: boolean; assets: CompanySignatureAssets }>(
+    "partner-agreement-admin",
+    { action: "get_signature_assets" },
+  );
+
+  if (result.error) {
+    logPartnerAgreementAdminWarning("getCompanySignatureAssets", result.error);
+    return { data: null, error: result.error };
+  }
+
+  return { data: result.data?.assets ?? null, error: null };
+}
+
+export async function saveCompanySignatureAssets(input: {
+  signature_image_base64?: string;
+  stamp_image_base64?: string;
+  remove_stamp?: boolean;
+  default_signer_title?: string;
+}): Promise<PartnerAgreementAdminResult<CompanySignatureAssets>> {
+  const result = await callSupabaseFunction<{ success: boolean; assets: CompanySignatureAssets }>(
+    "partner-agreement-admin",
+    { action: "save_signature_assets", ...input },
+  );
+
+  if (result.error) {
+    logPartnerAgreementAdminWarning("saveCompanySignatureAssets", result.error);
+    return { data: null, error: result.error };
+  }
+
+  return { data: result.data?.assets ?? null, error: null };
 }

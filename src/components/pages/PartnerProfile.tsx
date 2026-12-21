@@ -11,6 +11,9 @@ import {
 import {
   countersignPartnerAgreement,
   generateCorrectedAgreementPdf,
+  getCompanySignatureAssets,
+  saveCompanySignatureAssets,
+  type CompanySignatureAssets,
   getPartnerAgreementAdminDownloadUrl,
   getPartnerAgreementForAdmin,
   resendPartnerAgreementEmail,
@@ -143,6 +146,11 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
   const [padEmpty, setPadEmpty] = useState(true);
   const padRef = useRef<SignaturePadHandle>(null);
   const [isCountersigning, setIsCountersigning] = useState(false);
+  const [signatureAssets, setSignatureAssets] = useState<CompanySignatureAssets | null>(null);
+  const [signatureMode, setSignatureMode] = useState<"saved_image" | "drawn">("saved_image");
+  const [isSavingAssets, setIsSavingAssets] = useState(false);
+  const [assetsMessage, setAssetsMessage] = useState<string | null>(null);
+  const [assetsError, setAssetsError] = useState<string | null>(null);
   const [countersignMessage, setCountersignMessage] = useState<string | null>(null);
   const [countersignError, setCountersignError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -181,25 +189,89 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
     setLoading(false);
   }
 
+  async function loadSignatureAssets() {
+    const result = await getCompanySignatureAssets();
+    if (result.error) {
+      setAssetsError(result.error);
+      return;
+    }
+    setSignatureAssets(result.data);
+    setSignatureMode(result.data?.has_signature ? "saved_image" : "drawn");
+    if (result.data?.default_signer_title) {
+      setSignerTitle((current) => current || result.data?.default_signer_title || "");
+    }
+  }
+
+  useEffect(() => {
+    if (showCountersign && !signatureAssets) void loadSignatureAssets();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCountersign]);
+
+  function readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleAssetUpload(kind: "signature" | "stamp", file: File | undefined) {
+    if (!file) return;
+    if (!["image/png", "image/jpeg"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setAssetsError("Use a PNG or JPG image under 2 MB.");
+      return;
+    }
+    setIsSavingAssets(true);
+    setAssetsError(null);
+    setAssetsMessage(null);
+    const dataUrl = await readFileAsDataUrl(file);
+    const result = await saveCompanySignatureAssets(
+      kind === "signature" ? { signature_image_base64: dataUrl } : { stamp_image_base64: dataUrl },
+    );
+    setIsSavingAssets(false);
+    if (result.error) {
+      setAssetsError(result.error);
+      return;
+    }
+    setSignatureAssets(result.data);
+    if (result.data?.has_signature) setSignatureMode("saved_image");
+    setAssetsMessage(kind === "signature" ? "Signature saved." : "Stamp saved.");
+  }
+
+  const canUseSavedSignature = signatureMode === "saved_image" && Boolean(signatureAssets?.has_signature);
+  const countersignReady = Boolean(signerTitle.trim()) && (canUseSavedSignature || (signatureMode === "drawn" && !padEmpty));
+
   async function handleCountersign() {
-    if (!padRef.current || padRef.current.isEmpty() || !signerTitle.trim()) return;
+    if (!countersignReady) return;
+    if (signatureMode === "drawn" && (!padRef.current || padRef.current.isEmpty())) return;
     setIsCountersigning(true);
     setCountersignMessage(null);
     setCountersignError(null);
-    const result = await countersignPartnerAgreement({
-      partner_id: partnerId,
-      signer_title: signerTitle.trim(),
-      signature_strokes: padRef.current.getStrokes(),
-    });
+    const result = await countersignPartnerAgreement(
+      signatureMode === "saved_image"
+        ? { partner_id: partnerId, signer_title: signerTitle.trim(), signature_mode: "saved_image" }
+        : {
+            partner_id: partnerId,
+            signer_title: signerTitle.trim(),
+            signature_mode: "drawn",
+            signature_strokes: padRef.current?.getStrokes() ?? [],
+          },
+    );
     setIsCountersigning(false);
     if (result.error) {
       setCountersignError(result.error);
       return;
     }
+    if (signerTitle.trim() !== (signatureAssets?.default_signer_title ?? "")) {
+      void saveCompanySignatureAssets({ default_signer_title: signerTitle.trim() }).then((saved) => {
+        if (saved.data) setSignatureAssets(saved.data);
+      });
+    }
     setCountersignMessage("Agreement countersigned and fully executed.");
     setShowCountersign(false);
     setSignerTitle("");
-    padRef.current.clear();
+    padRef.current?.clear();
     setPadEmpty(true);
     await loadAgreement();
   }
@@ -434,10 +506,88 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
                     onChange={(event) => setSignerTitle(event.target.value)}
                     required
                   />
-                  <SignaturePad ref={padRef} label="Your signature" onChange={setPadEmpty} />
+                  <div className="space-y-3 rounded-md border p-3">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant={signatureMode === "saved_image" ? "primary" : "secondary"}
+                        onClick={() => setSignatureMode("saved_image")}
+                      >
+                        Use saved signature &amp; stamp
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={signatureMode === "drawn" ? "primary" : "secondary"}
+                        onClick={() => setSignatureMode("drawn")}
+                      >
+                        Draw signature
+                      </Button>
+                    </div>
+
+                    {signatureMode === "saved_image" ? (
+                      <div className="space-y-3">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <p className="text-xs font-medium uppercase text-muted-foreground">Signature</p>
+                            <div className="flex h-24 items-center justify-center rounded-md border bg-white">
+                              {signatureAssets?.signature_url ? (
+                                <img src={signatureAssets.signature_url} alt="Saved signature" className="max-h-20 max-w-full object-contain" />
+                              ) : (
+                                <span className="text-xs text-muted-foreground">No saved signature</span>
+                              )}
+                            </div>
+                            <label className="block text-xs font-medium text-emerald-900">
+                              {signatureAssets?.has_signature ? "Replace signature image" : "Upload signature image"}
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg"
+                                className="mt-1 block w-full text-xs"
+                                disabled={isSavingAssets}
+                                onChange={(event) => {
+                                  void handleAssetUpload("signature", event.target.files?.[0]);
+                                  event.target.value = "";
+                                }}
+                              />
+                            </label>
+                          </div>
+                          <div className="space-y-2">
+                            <p className="text-xs font-medium uppercase text-muted-foreground">Company stamp</p>
+                            <div className="flex h-24 items-center justify-center rounded-md border bg-white">
+                              {signatureAssets?.stamp_url ? (
+                                <img src={signatureAssets.stamp_url} alt="Saved company stamp" className="max-h-20 max-w-full object-contain" />
+                              ) : (
+                                <span className="text-xs text-muted-foreground">No saved stamp</span>
+                              )}
+                            </div>
+                            <label className="block text-xs font-medium text-emerald-900">
+                              {signatureAssets?.has_stamp ? "Replace stamp image" : "Upload stamp image"}
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg"
+                                className="mt-1 block w-full text-xs"
+                                disabled={isSavingAssets}
+                                onChange={(event) => {
+                                  void handleAssetUpload("stamp", event.target.files?.[0]);
+                                  event.target.value = "";
+                                }}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Saved once and reused. The signature and stamp are placed in the AfraMedico signature box of the executed PDF.
+                        </p>
+                        {isSavingAssets ? <p className="text-xs text-muted-foreground">Saving…</p> : null}
+                        {assetsMessage ? <p className="text-xs text-emerald-700">{assetsMessage}</p> : null}
+                        {assetsError ? <p className="text-xs text-red-700">{assetsError}</p> : null}
+                      </div>
+                    ) : (
+                      <SignaturePad ref={padRef} label="Your signature" onChange={setPadEmpty} />
+                    )}
+                  </div>
                   <Button
                     type="button"
-                    disabled={isCountersigning || padEmpty || !signerTitle.trim()}
+                    disabled={isCountersigning || !countersignReady}
                     onClick={() => void handleCountersign()}
                   >
                     {isCountersigning ? "Countersigning…" : "Countersign Agreement"}

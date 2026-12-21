@@ -82,3 +82,78 @@ export async function submitPartnerPatientReferral(input: {
   }>("partner-portal", { action: "submit_referral", ...input });
   return { data: result.data, error: result.error };
 }
+
+export const PARTNER_DOCUMENT_CATEGORIES = [
+  "Medical report",
+  "Lab results",
+  "Imaging report",
+  "Imaging (images)",
+  "Prescription / medication list",
+  "Passport / ID",
+  "Other",
+] as const;
+
+export const PARTNER_DOCUMENT_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx";
+
+const MIME_BY_EXTENSION: Record<string, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+export function resolveDocumentMimeType(file: File) {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return MIME_BY_EXTENSION[extension] ?? file.type ?? "";
+}
+
+// Upload one medical record for a referral. The file goes straight to private
+// storage through a one-time signed URL; the edge function checks ownership.
+export async function uploadPartnerReferralDocument(input: {
+  referral_id: string;
+  file: File;
+  category: string;
+}): Promise<Result<{ success: boolean }>> {
+  const mimeType = resolveDocumentMimeType(input.file);
+  const prepared = await callSupabaseFunction<{ success: boolean; upload_url: string; storage_path: string }>(
+    "partner-portal",
+    {
+      action: "create_document_upload",
+      referral_id: input.referral_id,
+      file_name: input.file.name,
+      mime_type: mimeType,
+      file_size: input.file.size,
+    },
+  );
+  if (prepared.error || !prepared.data) return { data: null, error: prepared.error ?? "Unable to prepare upload." };
+
+  try {
+    const response = await fetch(prepared.data.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": mimeType, "x-upsert": "false" },
+      body: input.file,
+    });
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return { data: null, error: `Upload failed (${response.status}). ${text.slice(0, 160)}`.trim() };
+    }
+  } catch (error) {
+    return { data: null, error: error instanceof Error ? error.message : "Upload failed." };
+  }
+
+  const confirmed = await callSupabaseFunction<{ success: boolean }>("partner-portal", {
+    action: "confirm_document_upload",
+    referral_id: input.referral_id,
+    storage_path: prepared.data.storage_path,
+    file_name: input.file.name,
+    mime_type: mimeType,
+    file_size: input.file.size,
+    category: input.category,
+  });
+  return { data: confirmed.data, error: confirmed.error };
+}

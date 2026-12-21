@@ -71,6 +71,34 @@ function isValidStrokes(value: unknown): value is StrokePoint[][] {
   return true;
 }
 
+
+const LEAD_DOCUMENTS_BUCKET = 'lead-documents';
+const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
+const ALLOWED_DOCUMENT_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
+const DOCUMENT_CATEGORIES = new Set([
+  'Medical report',
+  'Lab results',
+  'Imaging report',
+  'Imaging (images)',
+  'Prescription / medication list',
+  'Passport / ID',
+  'Other',
+]);
+
+function safeFileName(name: string) {
+  const base = name.normalize('NFKD').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').replace(/^[._]+/, '');
+  return (base || 'document').slice(-120);
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -93,7 +121,7 @@ serve(async (req) => {
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     const action = body?.action;
-    if (!['get_dashboard', 'sign_agreement', 'sign_agreement_v2', 'submit_referral', 'get_download_url'].includes(String(action))) {
+    if (!['get_dashboard', 'sign_agreement', 'sign_agreement_v2', 'submit_referral', 'get_download_url', 'create_document_upload', 'confirm_document_upload'].includes(String(action))) {
       return json({ error: 'Invalid action' }, 400);
     }
 
@@ -447,6 +475,119 @@ serve(async (req) => {
       return json({ success: true, referral: { ...referral, lead_id: lead.id, lead_code: lead.lead_code } });
     }
 
+    if (action === 'create_document_upload' || action === 'confirm_document_upload') {
+      const referralId = clean(body?.referral_id, 64);
+      if (!referralId) return json({ error: 'Missing referral' }, 400);
+      const { data: ownReferral, error: ownReferralError } = await admin
+        .from('partner_patient_referrals')
+        .select('id, referral_code, referral_status')
+        .eq('id', referralId)
+        .eq('partner_id', partner.id)
+        .maybeSingle();
+      if (ownReferralError) {
+        console.error('document referral lookup failed', ownReferralError);
+        return json({ error: 'Unable to load referral' }, 500);
+      }
+      if (!ownReferral) return json({ error: 'Referral not found' }, 404);
+      const { data: referralLead, error: referralLeadError } = await admin
+        .from('leads')
+        .select('id, lead_code')
+        .eq('source_referral_id', ownReferral.id)
+        .eq('organization_id', link.organization_id)
+        .maybeSingle();
+      if (referralLeadError || !referralLead) {
+        console.error('document lead lookup failed', referralLeadError);
+        return json({ error: 'The patient file is not ready yet. Please contact AfraMedico.' }, 409);
+      }
+      const folder = `${link.organization_id}/${referralLead.id}/`;
+
+      if (action === 'create_document_upload') {
+        const fileName = clean(body?.file_name, 200);
+        const mimeType = clean(body?.mime_type, 120).toLowerCase();
+        const fileSize = Number(body?.file_size);
+        if (!fileName) return json({ error: 'Missing file name' }, 400);
+        if (!ALLOWED_DOCUMENT_TYPES.has(mimeType)) {
+          return json({ error: 'File type not accepted. Upload PDF, JPG, PNG, HEIC or Word files.' }, 400);
+        }
+        if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_DOCUMENT_BYTES) {
+          return json({ error: 'Each file must be smaller than 25 MB.' }, 400);
+        }
+        const storagePath = `${folder}${crypto.randomUUID()}-${safeFileName(fileName)}`;
+        const { data: upload, error: uploadError } = await admin.storage
+          .from(LEAD_DOCUMENTS_BUCKET)
+          .createSignedUploadUrl(storagePath);
+        if (uploadError || !upload) {
+          console.error('signed upload url failed', uploadError);
+          return json({ error: 'Unable to prepare the upload' }, 500);
+        }
+        return json({ success: true, upload_url: upload.signedUrl, storage_path: storagePath });
+      }
+
+      const storagePath = clean(body?.storage_path, 500);
+      const fileName = clean(body?.file_name, 200);
+      const mimeType = clean(body?.mime_type, 120).toLowerCase();
+      const fileSize = Number(body?.file_size);
+      const categoryInput = clean(body?.category, 80);
+      const category = DOCUMENT_CATEGORIES.has(categoryInput) ? categoryInput : 'Other';
+      if (!storagePath.startsWith(folder) || storagePath.includes('..') || storagePath.slice(folder.length).includes('/')) {
+        return json({ error: 'Invalid upload' }, 400);
+      }
+      const objectName = storagePath.slice(folder.length);
+      const { data: objects, error: listError } = await admin.storage
+        .from(LEAD_DOCUMENTS_BUCKET)
+        .list(folder.slice(0, -1), { search: objectName, limit: 5 });
+      if (listError || !(objects ?? []).some((item) => item.name === objectName)) {
+        console.error('uploaded object not found', listError);
+        return json({ error: 'The file did not finish uploading. Please try again.' }, 400);
+      }
+      const { data: existingDoc } = await admin
+        .from('lead_documents')
+        .select('id')
+        .eq('storage_path', storagePath)
+        .maybeSingle();
+      if (!existingDoc) {
+        const { error: docError } = await admin.from('lead_documents').insert({
+          organization_id: link.organization_id,
+          lead_id: referralLead.id,
+          source_referral_id: ownReferral.id,
+          uploaded_by_partner_id: partner.id,
+          storage_bucket: LEAD_DOCUMENTS_BUCKET,
+          storage_path: storagePath,
+          original_filename: fileName || objectName,
+          mime_type: ALLOWED_DOCUMENT_TYPES.has(mimeType) ? mimeType : null,
+          file_size_bytes: Number.isFinite(fileSize) && fileSize > 0 ? Math.round(fileSize) : null,
+          document_category: category,
+          document_status: 'received',
+        });
+        if (docError) {
+          console.error('lead document insert failed', docError);
+          return json({ error: 'Unable to save the document record' }, 500);
+        }
+        await admin.from('lead_activities').insert({
+          organization_id: link.organization_id,
+          lead_id: referralLead.id,
+          activity_type: 'partner_document_uploaded',
+          activity_title: 'Medical Record Uploaded by Partner',
+          activity_description: `${partner.name} uploaded ${category}: ${fileName || objectName}.`,
+          performed_at: new Date().toISOString(),
+          metadata: { referral_id: ownReferral.id, partner_id: partner.id, category },
+        });
+        await admin
+          .from('leads')
+          .update({ initial_records_ready: true })
+          .eq('id', referralLead.id)
+          .eq('organization_id', link.organization_id);
+        if (ownReferral.referral_status === 'documents_requested') {
+          await admin
+            .from('partner_patient_referrals')
+            .update({ initial_records_ready: true, referral_status: 'under_review' })
+            .eq('id', ownReferral.id)
+            .eq('partner_id', partner.id);
+        }
+      }
+      return json({ success: true });
+    }
+
     const { data: referrals, error: referralsError } = await admin
       .from('partner_patient_referrals')
       .select('id, referral_code, patient_full_name, patient_country, requested_treatment, referral_status, submitted_at')
@@ -467,6 +608,23 @@ serve(async (req) => {
     if (linkedLeadsError) {
       console.error('partner referral linked lead lookup failed', linkedLeadsError);
     }
+    const { data: referralDocs, error: referralDocsError } = referralIds.length
+      ? await admin
+        .from('lead_documents')
+        .select('source_referral_id, original_filename, document_category, created_at')
+        .in('source_referral_id', referralIds)
+        .neq('document_status', 'archived')
+        .order('created_at', { ascending: false })
+      : { data: [], error: null };
+    if (referralDocsError) {
+      console.error('partner referral documents lookup failed', referralDocsError);
+    }
+    const docsByReferralId = new Map<string, { file_name: string; category: string | null; uploaded_at: string }[]>();
+    for (const doc of referralDocs ?? []) {
+      const list = docsByReferralId.get(doc.source_referral_id) ?? [];
+      list.push({ file_name: doc.original_filename, category: doc.document_category, uploaded_at: doc.created_at });
+      docsByReferralId.set(doc.source_referral_id, list);
+    }
     const leadByReferralId = new Map(
       (linkedLeads ?? []).map((lead) => [lead.source_referral_id, lead]),
     );
@@ -478,6 +636,7 @@ serve(async (req) => {
         lead_status: linkedLead?.lead_status ?? null,
         pipeline_stage: linkedLead?.pipeline_stage ?? null,
         priority: linkedLead?.priority ?? null,
+        documents: docsByReferralId.get(referral.id) ?? [],
       };
     });
 

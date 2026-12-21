@@ -28,6 +28,7 @@ import {
   updateLeadWithActivity,
 } from "../../services/leadService";
 import type { Lead, LeadPriority, LeadStatus } from "../../types/lead";
+import { LeadMedicalRecords } from "../leads/LeadMedicalRecords";
 import { CaseStatusBadge, LeadPriorityBadge, LeadStatusBadge, formatCurrency } from "../leads/leadUi";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -562,6 +563,8 @@ export function LeadProfile({ lead, onNavigate, onLeadUpdated }: LeadProfileProp
             </CardContent>
           </Card>
 
+          {isUuid(currentLead.id) ? <LeadMedicalRecords leadId={currentLead.id} /> : null}
+
           <Card>
             <CardHeader>
               <CardTitle>Attachments</CardTitle>
@@ -722,4 +725,8 @@ function ListItems<T>({ items, render }: { items: T[]; render: (item: T) => stri
       ))}
     </div>
   );
+}
+
+function isUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }

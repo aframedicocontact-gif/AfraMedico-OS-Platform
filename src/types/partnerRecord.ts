@@ -147,6 +147,7 @@ export type PartnerPortalReferral = {
   requested_treatment: string;
   referral_status: string;
   submitted_at: string;
+  documents?: { file_name: string; category: string | null; uploaded_at: string }[];
 };
 
 export type PartnerPortalDashboard = {

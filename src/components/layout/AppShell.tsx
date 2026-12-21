@@ -132,6 +132,7 @@ export function AppShell({ children, caseContext, currentView, onNavigate, onSig
             active={
               currentView === "lead-dashboard" ||
               currentView === "lead-directory" ||
+              currentView === "partner-referrals-report" ||
               currentView === "lead-profile" ||
               currentView === "add-lead" ||
               currentView === "lead-pipeline"
@@ -139,6 +140,12 @@ export function AppShell({ children, caseContext, currentView, onNavigate, onSig
             icon={<SendToBack className="h-4 w-4" />}
             label="Lead Management"
             onClick={() => onNavigate({ name: "lead-dashboard" })}
+          />
+          <NavButton
+            active={currentView === "partner-referrals-report"}
+            icon={<Contact className="h-4 w-4" />}
+            label="Partner Referrals"
+            onClick={() => onNavigate({ name: "partner-referrals-report" })}
           />
           <NavButton
             active={currentView === "case-profile"}

@@ -28,6 +28,7 @@ import { FinanceCommissionCenter } from "../components/pages/FinanceCommissionCe
 import { HealthcareProviderNetwork } from "../components/pages/HealthcareProviderNetwork";
 import { HospitalReferrals } from "../components/pages/HospitalReferrals";
 import { LeadDashboard } from "../components/pages/LeadDashboard";
+import { PartnerReferralsReport } from "../components/pages/PartnerReferralsReport";
 import { LeadDirectory } from "../components/pages/LeadDirectory";
 import { LeadPipeline } from "../components/pages/LeadPipeline";
 import { LeadProfile } from "../components/pages/LeadProfile";
@@ -112,6 +113,7 @@ export type AppView =
   | { name: "partner-acquisition-pipeline" }
   | { name: "lead-dashboard" }
   | { name: "lead-directory" }
+  | { name: "partner-referrals-report" }
   | { name: "lead-profile"; leadId: string }
   | { name: "add-lead" }
   | { name: "lead-pipeline" }
@@ -531,6 +533,9 @@ export function App() {
       ) : null}
       {view.name === "lead-directory" ? (
         <LeadDirectory leads={leads} loading={leadLoading} error={leadError} dataSource={leadSource} onNavigate={navigate} />
+      ) : null}
+      {view.name === "partner-referrals-report" ? (
+        <PartnerReferralsReport leads={leads} loading={leadLoading} error={leadError} onNavigate={navigate} />
       ) : null}
       {view.name === "lead-profile" ? (
         selectedLead ? (

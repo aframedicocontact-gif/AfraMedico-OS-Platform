@@ -9,10 +9,13 @@ import { buildInternationalNumber, commonTreatments, preferredLanguages } from "
 import {
   getPartnerAgreementDownloadUrl,
   getPartnerDashboard,
+  PARTNER_DOCUMENT_ACCEPT,
+  PARTNER_DOCUMENT_CATEGORIES,
+  uploadPartnerReferralDocument,
   signPartnerAgreementV2,
   submitPartnerPatientReferral,
 } from "../../services/partnerPortalService";
-import type { PartnerPortalDashboard as DashboardData } from "../../types/partnerRecord";
+import type { PartnerPortalDashboard as DashboardData, PartnerPortalReferral } from "../../types/partnerRecord";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -219,7 +222,7 @@ export function PartnerDashboard({ onSignOut, onProfileIncomplete }: Props) {
               {showReferral && data.can_submit_referral ? (
                 <ReferralForm
                   onSaved={async (code, leadCode) => {
-                    setMessage(`Referral ${code} submitted successfully${leadCode ? ` and linked to Lead ${leadCode}` : ""}.`);
+                    setMessage(`Referral ${code} submitted successfully${leadCode ? ` and linked to Lead ${leadCode}` : ""}. Next step: use "Upload Medical Records" on the patient below.`);
                     setShowReferral(false);
                     await load();
                   }}
@@ -228,12 +231,7 @@ export function PartnerDashboard({ onSignOut, onProfileIncomplete }: Props) {
               ) : null}
               <div className="space-y-2">
                 {data.referrals.map((referral) => (
-                  <div className="grid gap-2 rounded-md border p-3 text-sm md:grid-cols-4" key={referral.id}>
-                    <strong>{referral.lead_code ?? referral.referral_code}</strong>
-                    <span>{referral.patient_full_name}</span>
-                    <span>{referral.requested_treatment}</span>
-                    <span>{(referral.pipeline_stage ?? referral.lead_status ?? referral.referral_status).replaceAll("_", " ")}</span>
-                  </div>
+                  <ReferralRow key={referral.id} referral={referral} onUploaded={load} />
                 ))}
               </div>
             </CardContent>
@@ -241,6 +239,98 @@ export function PartnerDashboard({ onSignOut, onProfileIncomplete }: Props) {
         </>
       ) : null}
     </PortalShell>
+  );
+}
+
+function ReferralRow({ referral, onUploaded }: { referral: PartnerPortalReferral; onUploaded: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState<string>(PARTNER_DOCUMENT_CATEGORIES[0]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const documents = referral.documents ?? [];
+  const needsRecords = documents.length === 0;
+
+  async function handleUpload() {
+    if (files.length === 0) return;
+    setUploading(true);
+    setUploadError(null);
+    setStatus(null);
+    let done = 0;
+    for (const file of files) {
+      setStatus(`Uploading ${file.name} (${done + 1} of ${files.length})...`);
+      const result = await uploadPartnerReferralDocument({ referral_id: referral.id, file, category });
+      if (result.error) {
+        setUploadError(`${file.name}: ${result.error}`);
+        break;
+      }
+      done += 1;
+    }
+    setUploading(false);
+    if (done > 0) {
+      setStatus(`${done} file${done === 1 ? "" : "s"} uploaded securely.`);
+      setFiles([]);
+      if (inputRef.current) inputRef.current.value = "";
+      await onUploaded();
+    }
+  }
+
+  return (
+    <div className="rounded-md border p-3 text-sm">
+      <div className="grid items-center gap-2 md:grid-cols-5">
+        <strong>{referral.lead_code ?? referral.referral_code}</strong>
+        <span>{referral.patient_full_name}</span>
+        <span>{referral.requested_treatment}</span>
+        <span>{(referral.pipeline_stage ?? referral.lead_status ?? referral.referral_status).replaceAll("_", " ")}</span>
+        <div className="flex items-center gap-2 md:justify-end">
+          {needsRecords ? <Badge tone="warning">Records needed</Badge> : <Badge tone="success">{documents.length} record{documents.length === 1 ? "" : "s"}</Badge>}
+          <Button className="h-8 px-3 text-xs" variant={needsRecords ? "primary" : "secondary"} onClick={() => setOpen((value) => !value)}>
+            {open ? "Close" : "Upload Medical Records"}
+          </Button>
+        </div>
+      </div>
+      {open ? (
+        <div className="mt-3 space-y-3 border-t pt-3">
+          <p className="text-xs text-muted-foreground">
+            Upload recent medical reports, lab results, imaging reports and a current medication list. PDF, JPG, PNG, HEIC or Word, up to 25 MB each.
+            Files are stored privately and only the AfraMedico care team can open them. For large scan series (CT/MRI DICOM), upload the radiologist report here and we will send a secure link for the images.
+          </p>
+          <div className="grid gap-3 md:grid-cols-[220px_1fr_auto] md:items-end">
+            <PartnerSelect label="Document type" value={category} onChange={setCategory}>
+              {PARTNER_DOCUMENT_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+            </PartnerSelect>
+            <label className="space-y-1.5">
+              <span className="text-sm font-medium">Files</span>
+              <input
+                ref={inputRef}
+                type="file"
+                multiple
+                accept={PARTNER_DOCUMENT_ACCEPT}
+                className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-emerald-900"
+                onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
+                disabled={uploading}
+              />
+            </label>
+            <Button disabled={uploading || files.length === 0} onClick={handleUpload}>
+              {uploading ? "Uploading..." : "Upload"}
+            </Button>
+          </div>
+          {status ? <p className="text-xs text-emerald-700">{status}</p> : null}
+          {uploadError ? <p className="text-xs text-red-600">{uploadError}</p> : null}
+          {documents.length > 0 ? (
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              {documents.map((doc, index) => (
+                <li key={`${doc.file_name}-${index}`}>
+                  {doc.file_name}{doc.category ? ` · ${doc.category}` : ""} · {new Date(doc.uploaded_at).toLocaleDateString()}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

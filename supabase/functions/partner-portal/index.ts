@@ -238,6 +238,11 @@ serve(async (req) => {
       if (!isValidStrokes(strokes) || !acceptedAgreement || !acceptedElectronicSignature || !acceptedPrivacy) {
         return json({ error: 'Draw a signature and complete all acceptance confirmations.' }, 400);
       }
+      // Title/role is typed by the signer: required for organizations, optional for individuals.
+      const partnerSignerTitle = clean(body?.signer_title, 160);
+      if (profile.entity_type === 'organization' && !partnerSignerTitle) {
+        return json({ error: 'Enter your title or role at the organization.' }, 400);
+      }
 
       const signedAt = new Date().toISOString();
       const agreementHash = await sha256(agreement.agreement_snapshot);
@@ -266,6 +271,14 @@ serve(async (req) => {
       }
       if (signed !== true) {
         return json({ success: true, already_signed: true, status: 'pending_aframedico_signature' });
+      }
+      if (partnerSignerTitle) {
+        const { error: titleError } = await admin
+          .from('partner_agreements')
+          .update({ signer_title: partnerSignerTitle })
+          .eq('id', agreement.id)
+          .eq('partner_id', partner.id);
+        if (titleError) console.error('partner signer title update failed', titleError);
       }
       return json({ success: true, already_signed: false, status: 'pending_aframedico_signature' });
     }

@@ -461,7 +461,7 @@ function ReferralForm({ onSaved, setError }: { onSaved: (code: string, leadCode?
         <PartnerDatalist label="Preferred Language" listId="partner-languages" value={form.preferred_language} onChange={(value) => field("preferred_language", value)} options={preferredLanguages} />
       </PartnerReferralSection>
 
-      <PartnerReferralSection title="Contact">
+      <PartnerReferralSection title="Patient Contact Details">
         <PartnerPhoneField label="Phone" code={form.phone_country_code} localNumber={form.phone_local_number} onCodeChange={(value) => field("phone_country_code", value)} onLocalNumberChange={(value) => field("phone_local_number", value)} required />
         <PartnerPhoneField label="WhatsApp" code={form.whatsapp_country_code} localNumber={form.whatsapp_local_number} onCodeChange={(value) => field("whatsapp_country_code", value)} onLocalNumberChange={(value) => field("whatsapp_local_number", value)} />
         <PartnerField label="Primary Email" type="email" value={form.patient_email} onChange={(value) => field("patient_email", value)} required />
@@ -471,7 +471,7 @@ function ReferralForm({ onSaved, setError }: { onSaved: (code: string, leadCode?
         <PartnerField label="Lead Source" value="Referral Partner" readOnly />
       </PartnerReferralSection>
 
-      <PartnerReferralSection title="Medical Need">
+      <PartnerReferralSection title="Patient Medical Need">
         <PartnerDatalist label="Interested Treatment" listId="partner-treatments" value={form.requested_treatment} onChange={(value) => field("requested_treatment", value)} options={commonTreatments} required />
         <PartnerField label="Medical Condition" value={form.medical_condition} onChange={(value) => field("medical_condition", value)} />
         <PartnerSelect label="Urgency" value={form.urgency} onChange={(value) => field("urgency", value)}>
@@ -644,7 +644,7 @@ function validatePartnerReferralForm(form: PartnerReferralFormState) {
   if (getEmailVerificationStatus(form.patient_email, form.confirm_email) === "Mismatch") errors.push("Primary email and confirm email must match.");
   if (!form.requested_treatment.trim()) errors.push("Interested treatment is required.");
   if (!form.medical_history.trim()) errors.push("Medical history / summary is required.");
-  if (form.preferred_destination.trim() && !countryOptions.some((country) => country.name.toLowerCase() === form.preferred_destination.trim().toLowerCase())) {
+  if (form.preferred_destination.trim() && !getCountryOptionByName(form.preferred_destination)) {
     errors.push("Preferred destination must be selected from the country list.");
   }
   if (form.patient_consent_confirmed !== true) errors.push("Patient consent confirmation is required.");

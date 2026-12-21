@@ -52,6 +52,16 @@ const nationalityByRegion: Record<string, string> = {
 
 const displayNames = new Intl.DisplayNames(["en"], { type: "region" });
 
+// Names people search for. Newer browsers return "Türkiye", which does not match a search for "tur".
+const nameOverrides: Record<string, string> = {
+  TR: "Turkey",
+};
+
+const nameAliases: Record<string, string> = {
+  "türkiye": "Turkey",
+  "turkiye": "Turkey",
+};
+
 export type CountryOption = {
   code: string;
   name: string;
@@ -61,7 +71,7 @@ export type CountryOption = {
 
 export const countryOptions: CountryOption[] = regionCodes
   .map((code) => {
-    const name = displayNames.of(code) ?? code;
+    const name = nameOverrides[code] ?? displayNames.of(code) ?? code;
     return {
       code,
       name,
@@ -83,6 +93,7 @@ export const callingCodeOptions = countryOptions
   }));
 
 export function getCountryOptionByName(name: string) {
-  const normalized = name.trim().toLowerCase();
+  const trimmed = name.trim().toLowerCase();
+  const normalized = (nameAliases[trimmed] ?? trimmed).toLowerCase();
   return countryOptions.find((country) => country.name.toLowerCase() === normalized);
 }

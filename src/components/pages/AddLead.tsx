@@ -54,7 +54,7 @@ const defaultLeadInput: CreateLeadInput = {
   medicalCondition: "",
   medicalHistory: "",
   urgency: "Medium",
-  preferredDestination: "Türkiye",
+  preferredDestination: "Turkey",
   referralPartner: "",
   hospital: "",
   caseId: "",
@@ -140,7 +140,7 @@ export function AddLead({ existingLeads, onLeadCreated, onNavigate }: AddLeadPro
       !form.confirmEmail.trim() ? "confirmEmail" : "",
       form.email.trim() && form.confirmEmail.trim() && form.email.trim().toLowerCase() !== form.confirmEmail.trim().toLowerCase() ? "confirmEmail" : "",
       form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) ? "email" : "",
-      form.preferredDestination.trim() && !countryOptions.some((country) => country.name.toLowerCase() === form.preferredDestination.trim().toLowerCase()) ? "preferredDestination" : "",
+      form.preferredDestination.trim() && !getCountryOptionByName(form.preferredDestination) ? "preferredDestination" : "",
     ].filter(Boolean);
 
     if (!validation.valid) {

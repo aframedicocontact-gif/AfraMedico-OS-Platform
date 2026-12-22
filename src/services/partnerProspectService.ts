@@ -233,7 +233,7 @@ export async function parsePartnerProspectWorkbook(
   };
 }
 
-export async function listPartnerProspects(limit = 500): Promise<ServiceResult<PartnerProspect[]>> {
+export async function listPartnerProspects(limit = 5000): Promise<ServiceResult<PartnerProspect[]>> {
   const result = await querySupabaseTable<PartnerProspect[]>("partner_prospects", {
     select: "*",
     limit,

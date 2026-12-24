@@ -22,6 +22,8 @@ function logPartnerServiceWarning(context: string, message: string) {
 export async function getLivePartners(): Promise<PartnerServiceResult<LivePartner[]>> {
   const result = await querySupabaseTable<LivePartner[]>("partners", {
     select: LIVE_PARTNER_FIELDS,
+    // Archived partners stay in the database and open by direct link, but are not listed.
+    status: "neq.archived",
     order: "created_at.desc",
     limit: LIVE_PARTNER_LIMIT,
   });

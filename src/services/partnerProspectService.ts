@@ -15,6 +15,7 @@ import type {
 } from "../types/partnerProspect";
 import type { AuthorityDiscoveryResult } from "../types/authorityDiscovery";
 import { getSession } from "./authService";
+import { isFollowUp, isNurseProspect, isOrganizationProspect } from "./partnerProspectEmailTemplates";
 import { readXlsxWorkbook } from "./xlsxWorkbookReader";
 
 const allCandidatesSheetName = "All Candidates";
@@ -447,8 +448,10 @@ export function isInPartnerPipeline(prospect: PartnerProspect) {
   return (PARTNER_PIPELINE_STATUSES as readonly string[]).includes(prospect.outreach_status);
 }
 
-// Already-invited prospects can be sent again as a reminder (counted as a
-// reminder in the safety panel). Do Not Contact and pipeline partners are blocked.
+// Already-invited nurses and organisations can be sent a follow-up (counted as a
+// reminder in the safety panel). Indeed applicants are emailed once only.
+// Do Not Contact and pipeline partners are blocked.
 export function canSendProspectInvitation(prospect: PartnerProspect) {
+  if (isFollowUp(prospect) && !isNurseProspect(prospect) && !isOrganizationProspect(prospect)) return false;
   return !isDoNotContactProspect(prospect) && !isInPartnerPipeline(prospect);
 }

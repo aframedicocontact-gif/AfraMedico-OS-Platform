@@ -83,7 +83,9 @@ export type PartnerProspectEmailTemplateType =
   | "professional"
   | "standard"
   | "organization"
-  | "nurse";
+  | "organization_follow_up"
+  | "nurse"
+  | "nurse_follow_up";
 
 export type PartnerProspectEmailRender = {
   subject: string;

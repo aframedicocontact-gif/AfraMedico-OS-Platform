@@ -37,8 +37,10 @@ function trackedApplicationUrl(prospect: PartnerProspect) {
     utm_source: "partner_invitation_email",
     utm_medium: "email",
     utm_campaign: isNurseProspect(prospect)
-      ? "nurse_partner_invitation"
-      : isOrganizationProspect(prospect) ? "hospital_partner_invitation" : "partner_invitation",
+      ? isFollowUp(prospect) ? "nurse_partner_followup" : "nurse_partner_invitation"
+      : isOrganizationProspect(prospect)
+      ? isFollowUp(prospect) ? "hospital_partner_followup" : "hospital_partner_invitation"
+      : "partner_invitation",
   });
   if (country) params.set("utm_content", country);
   return `${applicationUrl}?${params.toString()}`;
@@ -132,7 +134,7 @@ const templates: Record<PartnerProspectEmailTemplateType, TemplateDefinition> = 
 <p>If you have questions, simply reply to this email, or call or WhatsApp us at +1 647 643 3599 (toll-free +1 855 328 6065).</p>
 <p>With respect and appreciation,</p>
 <p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico<br>Nurse, 30+ years in critical care and international patient case management</p>
-<p style="font-size:12px;color:#64748b;margin-top:28px;">You are receiving this one-time invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.</p>
+<p style="font-size:12px;color:#64748b;margin-top:28px;">You are receiving this invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.</p>
     `,
     textBody: `
 Dear {{full_name}},
@@ -165,7 +167,7 @@ Soheil Najafi Mehri
 Founder and CEO, AfraMedico
 Nurse, 30+ years in critical care and international patient case management
 
-You are receiving this one-time invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.
+You are receiving this invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.
     `.trim(),
   },
   // Hospitals, clinics and other organisations found by Authority Discovery.
@@ -209,6 +211,83 @@ Learn about the partnership and apply:
 {{application_url}}
 
 If you would prefer to talk first, simply reply to this email, or call or WhatsApp us on +1 647 643 3599 (toll-free +1 855 328 6065).
+
+Kind regards,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
+    `.trim(),
+  },
+  // Sent when the prospect was already emailed once. Indeed applicants get no follow-up.
+  nurse_follow_up: {
+    subject: "A short follow-up, from one nurse to another",
+    previewText: "Joining AfraMedico as an independent Referral Partner.",
+    variablesUsed: ["full_name", "country"],
+    htmlBody: `
+<p>Dear {{full_name}},</p>
+<p>I wrote to you recently about joining AfraMedico as an independent Referral Partner in {{country}}. I know how full a nurse's days are, so I will be brief.</p>
+<p>AfraMedico is a medical case management company. We prepare the patient's medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, and coordinate with their care team at home.</p>
+<p>As a partner, you would be the professional patients turn to in your region. You would use your nursing knowledge to guide them through the process, build a recognised role of your own alongside your current work, and be paid for successful referrals under a written agreement. There is no fee to join.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Read about the role and apply (about 5 minutes)</a>
+</div>
+<p>If you have a question first, simply reply to this email.</p>
+<p>With respect,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico<br>Nurse, 30+ years in critical care and international patient case management</p>
+<p style="font-size:12px;color:#64748b;margin-top:28px;">You are receiving this invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.</p>
+    `,
+    textBody: `
+Dear {{full_name}},
+
+I wrote to you recently about joining AfraMedico as an independent Referral Partner in {{country}}. I know how full a nurse's days are, so I will be brief.
+
+AfraMedico is a medical case management company. We prepare the patient's medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, and coordinate with their care team at home.
+
+As a partner, you would be the professional patients turn to in your region. You would use your nursing knowledge to guide them through the process, build a recognised role of your own alongside your current work, and be paid for successful referrals under a written agreement. There is no fee to join.
+
+Read about the role and apply (about 5 minutes):
+{{application_url}}
+
+If you have a question first, simply reply to this email.
+
+With respect,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
+Nurse, 30+ years in critical care and international patient case management
+
+You are receiving this invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.
+    `.trim(),
+  },
+  organization_follow_up: {
+    subject: "Following up: a referral partnership with {{full_name}}",
+    previewText: "Who in your hospital is responsible for international referrals?",
+    variablesUsed: ["full_name"],
+    htmlBody: `
+<p>Dear {{full_name}} team,</p>
+<p>I wrote to you recently about a referral partnership with AfraMedico.</p>
+<p>When one of your patients needs a procedure or a second opinion that is not easily available locally, we prepare the medical file, communicate directly with an accredited hospital, and follow the patient through treatment. Your team remains the patient's home medical team: with the patient's consent, we share the treating hospital's reports with you and direct the patient back to you for follow-up care.</p>
+<p>You would have one named coordinator for all of your referrals.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Learn about the partnership and apply</a>
+</div>
+<p>Could you tell me who in your hospital is responsible for international referrals? A one-line reply is enough, and I will contact them directly.</p>
+<p>Kind regards,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico</p>
+    `,
+    textBody: `
+Dear {{full_name}} team,
+
+I wrote to you recently about a referral partnership with AfraMedico.
+
+When one of your patients needs a procedure or a second opinion that is not easily available locally, we prepare the medical file, communicate directly with an accredited hospital, and follow the patient through treatment. Your team remains the patient's home medical team: with the patient's consent, we share the treating hospital's reports with you and direct the patient back to you for follow-up care.
+
+You would have one named coordinator for all of your referrals.
+
+Learn about the partnership and apply:
+{{application_url}}
+
+Could you tell me who in your hospital is responsible for international referrals? A one-line reply is enough, and I will contact them directly.
 
 Kind regards,
 
@@ -378,14 +457,18 @@ International Patient Services
 };
 
 export function getTemplateType(
-  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source">,
+  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source" | "outreach_status">,
 ): PartnerProspectEmailTemplateType {
-  if (isNurseProspect(prospect)) return "nurse";
-  if (isOrganizationProspect(prospect)) return "organization";
+  if (isNurseProspect(prospect)) return isFollowUp(prospect) ? "nurse_follow_up" : "nurse";
+  if (isOrganizationProspect(prospect)) return isFollowUp(prospect) ? "organization_follow_up" : "organization";
   const campaign = `${prospect.personalized_email_type || prospect.email_campaign_group || ""}`.toLowerCase();
   if (campaign.includes("executive")) return "executive";
   if (campaign.includes("professional")) return "professional";
   return "standard";
+}
+
+export function isFollowUp(prospect: Pick<PartnerProspect, "outreach_status">) {
+  return prospect.outreach_status === "email_sent";
 }
 
 // Nurses (staff, faculty, clinical instructors) get their own invitation.
@@ -414,7 +497,7 @@ export function renderPartnerProspectEmail(prospect: PartnerProspect): PartnerPr
   return {
     subject,
     previewText,
-    html: htmlShell(subject, previewText, body, type === "organization" || type === "nurse"),
+    html: htmlShell(subject, previewText, body, type.startsWith("organization") || type.startsWith("nurse")),
     text: interpolate(template.textBody, prospect, false),
     variablesUsed: template.variablesUsed,
   };

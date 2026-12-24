@@ -62,6 +62,12 @@ function isNurseProspect(prospect: Prospect) {
   return `${prospect.personalized_email_type || ""} ${prospect.email_campaign_group || ""}`.toLowerCase().includes("nurse");
 }
 
+// Already emailed once: nurses and organisations get a short follow-up text
+// instead of the first invitation. Keep in sync with partnerProspectEmailTemplates.ts.
+function isFollowUp(prospect: Prospect) {
+  return prospect.outreach_status === "email_sent";
+}
+
 function isOrganizationProspect(prospect: Prospect) {
   const campaign = `${prospect.personalized_email_type || ""} ${prospect.email_campaign_group || ""}`.toLowerCase();
   return (prospect.source || "").toLowerCase().startsWith("authority discovery") || campaign.includes("organization");
@@ -99,8 +105,10 @@ function trackedApplicationUrl(prospect: Prospect) {
     utm_source: "partner_invitation_email",
     utm_medium: "email",
     utm_campaign: isNurseProspect(prospect)
-      ? "nurse_partner_invitation"
-      : isOrganizationProspect(prospect) ? "hospital_partner_invitation" : "partner_invitation",
+      ? isFollowUp(prospect) ? "nurse_partner_followup" : "nurse_partner_invitation"
+      : isOrganizationProspect(prospect)
+      ? isFollowUp(prospect) ? "hospital_partner_followup" : "hospital_partner_invitation"
+      : "partner_invitation",
   });
   if (country) params.set("utm_content", country);
   return `${applicationUrl}?${params.toString()}`;
@@ -223,7 +231,92 @@ Soheil Najafi Mehri
 Founder and CEO, AfraMedico
 Nurse, 30+ years in critical care and international patient case management`;
 
+const nurseFollowUpHtml = `<p>Dear {{full_name}},</p>
+<p>I wrote to you recently about joining AfraMedico as an independent Referral Partner in {{country}}. I know how full a nurse's days are, so I will be brief.</p>
+<p>AfraMedico is a medical case management company. We prepare the patient's medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, and coordinate with their care team at home.</p>
+<p>As a partner, you would be the professional patients turn to in your region. You would use your nursing knowledge to guide them through the process, build a recognised role of your own alongside your current work, and be paid for successful referrals under a written agreement. There is no fee to join.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Read about the role and apply (about 5 minutes)</a>
+</div>
+<p>If you have a question first, simply reply to this email.</p>
+<p>With respect,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico<br>Nurse, 30+ years in critical care and international patient case management</p>`;
+const nurseFollowUpText = `Dear {{full_name}},
+
+I wrote to you recently about joining AfraMedico as an independent Referral Partner in {{country}}. I know how full a nurse's days are, so I will be brief.
+
+AfraMedico is a medical case management company. We prepare the patient's medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, and coordinate with their care team at home.
+
+As a partner, you would be the professional patients turn to in your region. You would use your nursing knowledge to guide them through the process, build a recognised role of your own alongside your current work, and be paid for successful referrals under a written agreement. There is no fee to join.
+
+Read about the role and apply (about 5 minutes):
+{{application_url}}
+
+If you have a question first, simply reply to this email.
+
+With respect,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
+Nurse, 30+ years in critical care and international patient case management`;
+
+const orgFollowUpHtml = `<p>Dear {{full_name}} team,</p>
+<p>I wrote to you recently about a referral partnership with AfraMedico.</p>
+<p>When one of your patients needs a procedure or a second opinion that is not easily available locally, we prepare the medical file, communicate directly with an accredited hospital, and follow the patient through treatment. Your team remains the patient's home medical team: with the patient's consent, we share the treating hospital's reports with you and direct the patient back to you for follow-up care.</p>
+<p>You would have one named coordinator for all of your referrals.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Learn about the partnership and apply</a>
+</div>
+<p>Could you tell me who in your hospital is responsible for international referrals? A one-line reply is enough, and I will contact them directly.</p>
+<p>Kind regards,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico</p>`;
+const orgFollowUpText = `Dear {{full_name}} team,
+
+I wrote to you recently about a referral partnership with AfraMedico.
+
+When one of your patients needs a procedure or a second opinion that is not easily available locally, we prepare the medical file, communicate directly with an accredited hospital, and follow the patient through treatment. Your team remains the patient's home medical team: with the patient's consent, we share the treating hospital's reports with you and direct the patient back to you for follow-up care.
+
+You would have one named coordinator for all of your referrals.
+
+Learn about the partnership and apply:
+{{application_url}}
+
+Could you tell me who in your hospital is responsible for international referrals? A one-line reply is enough, and I will contact them directly.
+
+Kind regards,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico`;
+
+function renderFollowUp(prospect: Prospect, subjectTemplate: string, previewText: string, html: string, text: string) {
+  const subject = interpolate(subjectTemplate, prospect, false);
+  return {
+    subject,
+    previewText,
+    html: htmlShell(escapeHtml(subject), previewText, interpolate(html, prospect), true),
+    text: interpolate(text, prospect, false),
+  };
+}
+
 function renderEmail(prospect: Prospect) {
+  if (isFollowUp(prospect) && isNurseProspect(prospect)) {
+    return renderFollowUp(
+      prospect,
+      "A short follow-up, from one nurse to another",
+      "Joining AfraMedico as an independent Referral Partner.",
+      nurseFollowUpHtml,
+      nurseFollowUpText,
+    );
+  }
+  if (isFollowUp(prospect) && isOrganizationProspect(prospect)) {
+    return renderFollowUp(
+      prospect,
+      "Following up: a referral partnership with {{full_name}}",
+      "Who in your hospital is responsible for international referrals?",
+      orgFollowUpHtml,
+      orgFollowUpText,
+    );
+  }
   if (isNurseProspect(prospect)) {
     const subject = "From one nurse to another: an invitation to join AfraMedico's partner network";
     const previewText = "Help patients reach trusted care abroad, and earn alongside your nursing career.";
@@ -594,10 +687,10 @@ function logSmtpDiagnostic(
 
 function consentReason(prospect: Prospect) {
   if (isNurseProspect(prospect)) {
-    return "You are receiving this one-time invitation because your professional contact details are publicly listed and the invitation relates to your nursing role.";
+    return "You are receiving this invitation because your professional contact details are publicly listed and the invitation relates to your nursing role.";
   }
   if (isOrganizationProspect(prospect)) {
-    return "You are receiving this one-time invitation because your organization's contact details are publicly listed and the invitation relates to its patient services.";
+    return "You are receiving this invitation because your organization's contact details are publicly listed and the invitation relates to its patient services.";
   }
   return "You are receiving this email because you applied for a position with AfraMedico.";
 }
@@ -764,8 +857,10 @@ async function handleSendInvitationsRequest(
     const inPartnerPipeline = PARTNER_PIPELINE_STATUSES.has(prospect.outreach_status)
       || Boolean(prospect.partner_id)
       || partnerEmails.has(prospect.email.trim().toLowerCase());
-    const alreadySent = prospect.outreach_status === "email_sent";
-    if (isTalentPool || inPartnerPipeline) { excluded += 1; continue; }
+    const alreadySent = isFollowUp(prospect);
+    // Indeed applicants are emailed once only; follow-ups are for nurses and organisations.
+    const followUpBlocked = alreadySent && !isNurseProspect(prospect) && !isOrganizationProspect(prospect);
+    if (isTalentPool || inPartnerPipeline || followUpBlocked) { excluded += 1; continue; }
     // Staff may resend on purpose as a reminder; it is counted, not blocked.
     if (alreadySent) duplicateWarnings += 1;
     try {

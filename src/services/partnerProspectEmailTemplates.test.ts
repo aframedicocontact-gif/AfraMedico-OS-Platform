@@ -59,6 +59,23 @@ describe("partner prospect email templates", () => {
     }
   });
 
+  it("sends the short follow-up text to nurses and organisations already emailed", () => {
+    const nurse = renderPartnerProspectEmail(prospect({ email_campaign_group: "Nurse Invitation", outreach_status: "email_sent" }));
+    expect(nurse.subject).toBe("A short follow-up, from one nurse to another");
+    expect(nurse.text).toContain("independent Referral Partner in Nigeria");
+    expect(nurse.html).toContain("utm_campaign=nurse_partner_followup");
+    const hospital = renderPartnerProspectEmail(prospect({
+      full_name: "Cardiocare Hospital",
+      source: "Authority Discovery (web search)",
+      outreach_status: "email_sent",
+    }));
+    expect(hospital.subject).toBe("Following up: a referral partnership with Cardiocare Hospital");
+    expect(hospital.html).toContain("utm_campaign=hospital_partner_followup");
+    for (const body of [nurse.text, nurse.html, hospital.text, hospital.html]) {
+      expect(body).not.toMatch(/only reminder|one-time|Indeed|{{/);
+    }
+  });
+
   it("keeps the applicant invitation for everyone else", () => {
     const applicant = prospect({});
     expect(getTemplateType(applicant)).toBe("standard");

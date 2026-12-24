@@ -37,8 +37,11 @@ describe("invitation safety rules", () => {
     expect(canSendProspectInvitation(locked)).toBe(false);
   });
 
-  it("allows staff to resend to prospects already emailed as a reminder", () => {
-    expect(canSendProspectInvitation(prospect({ outreach_status: "email_sent" }))).toBe(true);
+  it("allows a follow-up to nurses and organisations, but not to Indeed applicants", () => {
+    const sent = { outreach_status: "email_sent" } as const;
+    expect(canSendProspectInvitation(prospect({ ...sent, email_campaign_group: "Nurse Invitation" }))).toBe(true);
+    expect(canSendProspectInvitation(prospect({ ...sent, source: "Authority Discovery (web search)" }))).toBe(true);
+    expect(canSendProspectInvitation(prospect({ ...sent, source: "Indeed" }))).toBe(false);
   });
 
   it("allows a new, contactable prospect", () => {

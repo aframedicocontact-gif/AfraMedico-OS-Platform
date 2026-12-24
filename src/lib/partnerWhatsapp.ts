@@ -35,7 +35,7 @@ export const PARTNER_WHATSAPP_LABELS: Record<PartnerWhatsappStage, string> = {
   invited: "WhatsApp: activation reminder",
   activated_unsigned: "WhatsApp: signature reminder",
   awaiting_countersignature: "WhatsApp",
-  active: "WhatsApp",
+  active: "WhatsApp: welcome",
 };
 
 const MESSAGES: Record<PartnerWhatsappStage, string> = {
@@ -50,7 +50,14 @@ const MESSAGES: Record<PartnerWhatsappStage, string> = {
     "If you have any questions about the agreement, please reply here and I will help you.",
   awaiting_countersignature:
     "Thank you for signing the partnership agreement. We will countersign it and email you the final copy.",
-  active: "I hope you are well.",
+  active:
+    "Welcome to our Partner Network, and thank you for signing the agreement. " +
+    "It is now fully signed, and your final copy has been sent to your email.\n\n" +
+    "You are now our professional partner in your region. Your professional knowledge is what makes this role valuable: " +
+    "you identify patients who need treatment abroad and stay a trusted contact for them, while our team builds the medical file, " +
+    "communicates directly with the hospitals and follows the patient before and during treatment.\n\n" +
+    "When you have your first patient, please get their consent and register them in your partner portal. " +
+    "If you would like to go through the first case together, message me here and we will do it step by step.",
 };
 
 // Phones are stored as "+<dial code> <number>" and often keep the local leading

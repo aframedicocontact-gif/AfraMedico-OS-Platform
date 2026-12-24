@@ -38,8 +38,10 @@ describe("buildPartnerWhatsappLink", () => {
     expect(text).not.toMatch(/https?:/);
   });
 
-  it("sends active partners a greeting, not a reminder", () => {
+  it("welcomes active partners instead of reminding them", () => {
     const text = new URL(buildPartnerWhatsappLink("+92 3001234567", "Test Nurse", "active")!).searchParams.get("text")!;
-    expect(text).not.toMatch(/sign|activat/i);
+    expect(text).toContain("Welcome to our Partner Network");
+    expect(text).toContain("register them in your partner portal");
+    expect(text).not.toMatch(/activat|https?:/i);
   });
 });

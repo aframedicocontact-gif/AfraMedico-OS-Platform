@@ -45,7 +45,7 @@ Partner sees only the general stage (PLANNED) ◀──────────�
 |---|---|---|---|---|
 | Authority CRM | Authority CRM | LIVE | organizations | Discovery, scoring, opportunity intelligence, outreach workspace |
 | Backlink Campaigns | Backlink Campaigns | LIVE | backlink services | |
-| Referral Partners | Referral Partners | LIVE | partners (8), partner_agreements (6), partner_network_intake (8) | Directory, profile, agreements, countersign |
+| Referral Partners | Referral Partners | LIVE | partners (8), partner_agreements (6), partner_network_intake (8) | Directory, profile, agreements, countersign, WhatsApp button (text follows the partner stage) |
 | Partner Acquisition | Partner Acquisition | LIVE | partner_prospects (487) | Outreach by email (Resend, partners.aframedico.com), CASL unsubscribe |
 | Partner Portal | /partner/* | LIVE | partner_patient_referrals (8) | Activation, agreement, referral form, record upload, status list |
 | Mission Control | Mission Control | SAMPLE | — | Top-level dashboard |
@@ -85,3 +85,4 @@ Partner sees only the general stage (PLANNED) ◀──────────�
 ## Change log
 
 - 2026-12-21: map created. Added the Partner Referrals report and Medical Records (partner upload + staff view).
+- 2026-12-24: WhatsApp button on the partner profile (activation reminder, signature reminder, welcome for active partners). Staff send it themselves; no link in the text.

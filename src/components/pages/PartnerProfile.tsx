@@ -2,6 +2,7 @@ import { ArrowLeft, ExternalLink, Mail, MessageCircle, Phone, UserRound } from "
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { isLivePartnerId, formatLiveDate, formatLiveLifecycle, formatLiveSource, formatLiveStatus } from "../../lib/livePartnerFormat";
+import { PARTNER_WHATSAPP_LABELS, buildPartnerWhatsappLink, getPartnerWhatsappStage } from "../../lib/partnerWhatsapp";
 import {
   getLivePartnerById,
   getPartnerAuthLinkByPartnerId,
@@ -386,6 +387,16 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
     return <PartnerNotFound />;
   }
 
+  const canSendInvite =
+    partner.lifecycle_stage != null && ACTIVATION_INVITE_ELIGIBLE_STAGES.has(partner.lifecycle_stage);
+  const whatsappStage = getPartnerWhatsappStage({
+    partnerStatus: partner.status,
+    lifecycleStage: partner.lifecycle_stage,
+    authLinkStatus: authLink?.status,
+    agreementStatus: agreement?.status,
+  });
+  const whatsappLink = buildPartnerWhatsappLink(intake?.phone, intake?.full_name ?? partner.name, whatsappStage);
+
   return (
     <div className="space-y-5">
       <ReferralPartnerNav current="directory" />
@@ -403,18 +414,30 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
           </p>
         </div>
 
-        {partner.lifecycle_stage != null && ACTIVATION_INVITE_ELIGIBLE_STAGES.has(partner.lifecycle_stage) ? (
+        {canSendInvite || whatsappLink ? (
           <div className="flex flex-col items-start gap-2 sm:items-end">
-            <Button type="button" disabled={isSendingInvite} onClick={() => void handleSendActivationInvite()}>
-              {isSendingInvite
-                ? "Sending…"
-                : partner.lifecycle_stage === "profile_completed"
-                  ? "Resend Final Registration Invitation"
-                  : authLink
-                    ? "Resend Activation Invite"
-                    : "Send Activation Invite"}
-            </Button>
-            {authLink ? (
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              {whatsappLink ? (
+                <Button asChild variant="secondary">
+                  <a href={whatsappLink} target="_blank" rel="noopener noreferrer">
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    {PARTNER_WHATSAPP_LABELS[whatsappStage]}
+                  </a>
+                </Button>
+              ) : null}
+              {canSendInvite ? (
+                <Button type="button" disabled={isSendingInvite} onClick={() => void handleSendActivationInvite()}>
+                  {isSendingInvite
+                    ? "Sending…"
+                    : partner.lifecycle_stage === "profile_completed"
+                      ? "Resend Final Registration Invitation"
+                      : authLink
+                        ? "Resend Activation Invite"
+                        : "Send Activation Invite"}
+                </Button>
+              ) : null}
+            </div>
+            {canSendInvite && authLink ? (
               <p className="text-xs text-muted-foreground">
                 Invite {authLink.status} {formatLiveDate(authLink.invited_at)}.
               </p>

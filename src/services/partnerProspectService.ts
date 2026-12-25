@@ -234,18 +234,31 @@ export async function parsePartnerProspectWorkbook(
   };
 }
 
-export async function listPartnerProspects(limit = 5000): Promise<ServiceResult<PartnerProspect[]>> {
-  const result = await querySupabaseTable<PartnerProspect[]>("partner_prospects", {
-    select: "*",
-    limit,
-    order: "created_at.desc",
-  });
+// The API returns at most 1000 rows per request, so read page by page.
+const PROSPECT_PAGE_SIZE = 1000;
 
-  if (result.error || !result.data) {
-    return { data: null, error: result.error ?? "Unable to load Partner Prospects." };
+export async function listPartnerProspects(limit = 5000): Promise<ServiceResult<PartnerProspect[]>> {
+  const prospects: PartnerProspect[] = [];
+
+  while (prospects.length < limit) {
+    const pageSize = Math.min(PROSPECT_PAGE_SIZE, limit - prospects.length);
+    const result = await querySupabaseTable<PartnerProspect[]>("partner_prospects", {
+      select: "*",
+      limit: pageSize,
+      offset: prospects.length,
+      // Imported rows share created_at, so id keeps the page order stable.
+      order: "created_at.desc,id.desc",
+    });
+
+    if (result.error || !result.data) {
+      return { data: null, error: result.error ?? "Unable to load Partner Prospects." };
+    }
+
+    prospects.push(...result.data);
+    if (result.data.length < pageSize) break;
   }
 
-  return { data: result.data, error: null };
+  return { data: prospects, error: null };
 }
 
 export async function importPartnerProspects(

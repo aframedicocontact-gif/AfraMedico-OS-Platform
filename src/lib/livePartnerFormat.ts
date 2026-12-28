@@ -42,6 +42,29 @@ export function formatLiveLifecycle(value: string | null) {
   return LIVE_LIFECYCLE_LABELS[value] ?? humanizeLiveValue(value);
 }
 
+export type PendingAgreementStatus =
+  | "pending_partner_signature"
+  | "pending_signature"
+  | "pending_aframedico_signature";
+
+export type LiveStageBadge = { label: string; tone: "gold" | "danger" };
+
+// In the "Agreement Pending" stage, says whose signature is missing.
+export function getLiveStageBadge(
+  lifecycleStage: string | null,
+  agreementStatus: PendingAgreementStatus | undefined,
+): LiveStageBadge {
+  if (lifecycleStage === "agreement_pending") {
+    if (agreementStatus === "pending_aframedico_signature") {
+      return { label: "Waiting for your signature", tone: "danger" };
+    }
+    if (agreementStatus === "pending_partner_signature" || agreementStatus === "pending_signature") {
+      return { label: "Waiting for partner", tone: "gold" };
+    }
+  }
+  return { label: formatLiveLifecycle(lifecycleStage), tone: "gold" };
+}
+
 export function formatLiveDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;

@@ -1,8 +1,13 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { formatLiveSource, formatLiveLifecycle, mapLivePartnerToPipelineStage } from "../../lib/livePartnerFormat";
-import { getLivePartners } from "../../services/partnerService";
+import {
+  formatLiveSource,
+  getLiveStageBadge,
+  mapLivePartnerToPipelineStage,
+  type PendingAgreementStatus,
+} from "../../lib/livePartnerFormat";
+import { getLivePartners, getPendingAgreementStatuses } from "../../services/partnerService";
 import type { LivePartner } from "../../types/partnerRecord";
 import type { ReferralPartner } from "../../types/referralPartner";
 import {
@@ -23,6 +28,7 @@ type ReferralPipelineProps = {
 export function ReferralPipeline({ partners }: ReferralPipelineProps) {
   const navigate = useNavigate();
   const [livePartners, setLivePartners] = useState<LivePartner[]>([]);
+  const [agreementStatuses, setAgreementStatuses] = useState<Record<string, PendingAgreementStatus>>({});
   const [liveLoading, setLiveLoading] = useState(true);
   const [liveError, setLiveError] = useState<string | null>(null);
 
@@ -31,10 +37,11 @@ export function ReferralPipeline({ partners }: ReferralPipelineProps) {
 
     async function loadLivePartners() {
       setLiveLoading(true);
-      const result = await getLivePartners();
+      const [result, agreements] = await Promise.all([getLivePartners(), getPendingAgreementStatuses()]);
       if (cancelled) return;
 
       setLivePartners(result.data ?? []);
+      setAgreementStatuses(agreements.data ?? {});
       setLiveError(result.error);
       setLiveLoading(false);
     }
@@ -91,7 +98,10 @@ export function ReferralPipeline({ partners }: ReferralPipelineProps) {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    {stageLivePartners.map((partner) => (
+                    {stageLivePartners.map((partner) => {
+                      const stageBadge = getLiveStageBadge(partner.lifecycle_stage, agreementStatuses[partner.id]);
+
+                      return (
                       <button
                         key={`live-${partner.id}`}
                         className="w-full rounded-md border border-emerald-200 bg-emerald-50/50 p-3 text-left shadow-sm hover:bg-emerald-50"
@@ -107,10 +117,11 @@ export function ReferralPipeline({ partners }: ReferralPipelineProps) {
                         </p>
                         <div className="mt-3 flex flex-wrap gap-2">
                           <Badge tone="info">{formatLiveSource(partner.acquisition_source)}</Badge>
-                          <Badge tone="gold">{formatLiveLifecycle(partner.lifecycle_stage)}</Badge>
+                          <Badge tone={stageBadge.tone}>{stageBadge.label}</Badge>
                         </div>
                       </button>
-                    ))}
+                      );
+                    })}
                     {stagePartners.map((partner) => (
                       <button
                         key={partner.id}

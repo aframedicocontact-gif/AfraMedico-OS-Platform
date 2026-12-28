@@ -1,4 +1,5 @@
 import { callSupabaseFunction, querySupabaseTable } from "../lib/supabaseClient";
+import type { PendingAgreementStatus } from "../lib/livePartnerFormat";
 import type { LiveNetworkIntake, LivePartner, PartnerAuthLink } from "../types/partnerRecord";
 
 export type PartnerServiceResult<T> = {
@@ -34,6 +35,31 @@ export async function getLivePartners(): Promise<PartnerServiceResult<LivePartne
   }
 
   return { data: result.data ?? [], error: null };
+}
+
+// Unsigned agreements by partner id, so the pipeline can show whose signature is missing.
+export async function getPendingAgreementStatuses(): Promise<
+  PartnerServiceResult<Record<string, PendingAgreementStatus>>
+> {
+  const result = await querySupabaseTable<{ partner_id: string; status: PendingAgreementStatus }[]>(
+    "partner_agreements",
+    {
+      select: "partner_id,status",
+      status: "in.(pending_partner_signature,pending_signature,pending_aframedico_signature)",
+      order: "created_at.asc",
+    },
+  );
+
+  if (result.error) {
+    logPartnerServiceWarning("getPendingAgreementStatuses", result.error);
+    return { data: null, error: "Unable to load agreement status right now." };
+  }
+
+  // Oldest first, so the newest agreement wins.
+  return {
+    data: Object.fromEntries((result.data ?? []).map((row) => [row.partner_id, row.status])),
+    error: null,
+  };
 }
 
 export async function getLivePartnerById(id: string): Promise<PartnerServiceResult<LivePartner>> {

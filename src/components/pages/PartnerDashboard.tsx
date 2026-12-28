@@ -17,6 +17,7 @@ import {
   submitPartnerPatientReferral,
 } from "../../services/partnerPortalService";
 import type { PartnerPortalDashboard as DashboardData, PartnerPortalReferral } from "../../types/partnerRecord";
+import { MyEarnings } from "../partner/MyEarnings";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -237,6 +238,8 @@ export function PartnerDashboard({ onSignOut, onProfileIncomplete }: Props) {
               </div>
             </CardContent>
           </Card>
+
+          <MyEarnings refreshKey={data.referrals.length} />
         </>
       ) : null}
     </PortalShell>

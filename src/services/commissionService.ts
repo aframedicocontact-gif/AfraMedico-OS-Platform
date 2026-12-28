@@ -1,6 +1,7 @@
 import { mutateSupabaseTable, querySupabaseTable } from "../lib/supabaseClient";
 import { type CommissionRecord, type RevenueForm, toRevenuePayload } from "../lib/commission";
 import { getSession } from "./authService";
+import { listStorageFolder } from "./leadDocumentService";
 
 export type EligibleCase = {
   caseId: string;
@@ -14,7 +15,17 @@ export type EligibleCase = {
   hasSignedAgreement: boolean;
 };
 
+export type CommissionDispute = {
+  id: string;
+  commission_id: string;
+  dispute_status: "open" | "under_review" | "resolved" | "rejected" | "cancelled";
+  dispute_reason: string;
+  resolution_notes: string | null;
+  created_at: string;
+};
+
 export type CommissionWorkspace = {
+  disputes: CommissionDispute[];
   commissions: CommissionRecord[];
   cases: EligibleCase[];
   isApprover: boolean;
@@ -50,7 +61,7 @@ function inList(values: string[]) {
 }
 
 export async function loadCommissionWorkspace(): Promise<{ data: CommissionWorkspace | null; error: string | null }> {
-  const [commissions, leads, approvers] = await Promise.all([
+  const [commissions, leads, approvers, disputes] = await Promise.all([
     querySupabaseTable<CommissionRecord[]>(TABLE, { select: COLUMNS, order: "created_at.desc", limit: 1000 }),
     querySupabaseTable<LeadRow[]>("leads", {
       select: "lead_code,patient_full_name,requested_treatment,partner_id,converted_case_id",
@@ -60,8 +71,11 @@ export async function loadCommissionWorkspace(): Promise<{ data: CommissionWorks
       limit: 1000,
     }),
     querySupabaseTable<Array<{ user_id: string }>>("finance_approvers", { select: "user_id" }),
+    querySupabaseTable<CommissionDispute[]>("commission_disputes", {
+      select: "id,commission_id,dispute_status,dispute_reason,resolution_notes,created_at", order: "created_at.desc", limit: 1000,
+    }),
   ]);
-  const failed = commissions.error ?? leads.error ?? approvers.error;
+  const failed = commissions.error ?? leads.error ?? approvers.error ?? disputes.error;
   if (failed) return { data: null, error: failed };
 
   const leadRows = leads.data ?? [];
@@ -99,7 +113,7 @@ export async function loadCommissionWorkspace(): Promise<{ data: CommissionWorks
   }
 
   return {
-    data: { commissions: commissions.data ?? [], cases, isApprover: (approvers.data ?? []).length > 0 },
+    data: { commissions: commissions.data ?? [], disputes: disputes.data ?? [], cases, isApprover: (approvers.data ?? []).length > 0 },
     error: null,
   };
 }
@@ -171,6 +185,39 @@ export function markCommissionDisputed(record: CommissionRecord) {
 
 export function resolveCommissionDispute(record: CommissionRecord) {
   return updateCommission(record, { commission_status: "approved" });
+}
+
+export function isOpenDispute(dispute: CommissionDispute) {
+  return dispute.dispute_status === "open" || dispute.dispute_status === "under_review";
+}
+
+/** Saves the reply the partner sees, then reopens the statement when staff had also marked it as disputed. */
+export async function answerCommissionDispute(record: CommissionRecord, dispute: CommissionDispute, reply: string): Promise<ActionResult> {
+  const session = await getSession();
+  const result = await mutateSupabaseTable<Array<{ id: string }>>("commission_disputes", "PATCH", {
+    dispute_status: "resolved",
+    resolution_notes: reply.trim(),
+    resolved_by: session?.user?.id ?? null,
+    resolved_at: new Date().toISOString(),
+  }, { id: `eq.${dispute.id}`, dispute_status: "in.(open,under_review)", select: "id" });
+  if (result.error) return { error: result.error };
+  if (!result.data?.length) return { error: "This dispute was already answered. The latest version is now shown." };
+  return record.commission_status === "disputed" ? resolveCommissionDispute(record) : { error: null };
+}
+
+export type InvoiceFile = { path: string; name: string; uploadedAt: string | null };
+
+/** Invoice files the partner uploaded in the portal, newest first. */
+export async function listInvoiceFiles(commissionId: string): Promise<{ data: InvoiceFile[]; error: string | null }> {
+  const session = await getSession();
+  const organizationId = session?.user?.app_metadata?.organization_id;
+  if (typeof organizationId !== "string" || !organizationId) return { data: [], error: "Sign in with an internal AfraMedico staff account." };
+  const folder = `${organizationId}/partner-invoices/${commissionId}`;
+  const result = await listStorageFolder(folder);
+  return {
+    data: (result.data ?? []).map((file) => ({ path: `${folder}/${file.name}`, name: file.name.slice(37) || file.name, uploadedAt: file.created_at })),
+    error: result.error,
+  };
 }
 
 export function cancelCommission(record: CommissionRecord, reason: string) {

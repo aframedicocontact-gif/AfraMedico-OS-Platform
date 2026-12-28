@@ -16,13 +16,18 @@ import {
   validateRevenue,
 } from "../../lib/commission";
 import {
+  type CommissionDispute,
   type CommissionHistoryEvent,
   type CommissionWorkspace,
   type EligibleCase,
+  type InvoiceFile,
+  answerCommissionDispute,
   approveCommission,
   cancelCommission,
   createRevenueDraft,
   getCommissionHistory,
+  isOpenDispute,
+  listInvoiceFiles,
   loadCommissionWorkspace,
   markCommissionDisputed,
   markCommissionPaid,
@@ -31,6 +36,7 @@ import {
   updateRevenueDraft,
   verifyPartnerInvoice,
 } from "../../services/commissionService";
+import { getLeadDocumentUrl } from "../../services/leadDocumentService";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -95,6 +101,7 @@ export function CommissionEngineLive() {
   }
 
   const { commissions, cases, isApprover } = workspace;
+  const openDisputes = workspace.disputes.filter(isOpenDispute);
   const caseById = new Map(cases.map((item) => [item.caseId, item]));
   const selected = commissions.find((item) => item.id === selectedId) ?? null;
   const totals = totalsByCurrency(commissions);
@@ -134,7 +141,7 @@ export function CommissionEngineLive() {
             <div>
               <CardTitle>Partner commissions</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">
-                One row per payment received. The standard partner share is {STANDARD_COMMISSION_RATE}% of net revenue. This page keeps records only; it does not move money, and partners cannot see it yet.
+                One row per payment received. The standard partner share is {STANDARD_COMMISSION_RATE}% of net revenue. This page keeps records only; it does not move money. Partners see an entry in their portal only after it is approved.
               </p>
             </div>
             <Button type="button" disabled={!cases.length || saving || Boolean(editor)} onClick={() => { setMessage(null); setEditor({ mode: "new" }); }}>
@@ -171,7 +178,10 @@ export function CommissionEngineLive() {
                         <TableCell>{item.received_on ?? "Not set"}</TableCell>
                         <TableCell>{formatAmount(item.net_revenue, item.currency)}</TableCell>
                         <TableCell className="font-semibold">{formatAmount(item.commission_amount, item.currency)}</TableCell>
-                        <TableCell><Badge tone={stage.tone}>{stage.label}</Badge></TableCell>
+                        <TableCell>
+                          <Badge tone={stage.tone}>{stage.label}</Badge>
+                          {openDisputes.some((dispute) => dispute.commission_id === item.id) ? <span className="mt-1 block text-xs font-medium text-amber-800">Partner question</span> : null}
+                        </TableCell>
                         <TableCell>{item.payment_due_on ?? "—"}</TableCell>
                         <TableCell>
                           <Button type="button" variant="secondary" aria-expanded={item.id === selectedId} onClick={() => { setMessage(null); setSelectedId(item.id === selectedId ? null : item.id); }}>
@@ -194,6 +204,7 @@ export function CommissionEngineLive() {
           record={selected}
           original={commissions.find((item) => item.id === selected.adjusts_commission_id) ?? null}
           info={caseById.get(selected.case_id)}
+          dispute={openDisputes.find((item) => item.commission_id === selected.id) ?? null}
           isApprover={isApprover}
           saving={saving}
           editing={Boolean(editor)}
@@ -298,9 +309,9 @@ function RevenueEditor({ editor, cases, commissions, saving, run, onClose }: {
             <Field label="Payment processing fees"><Input inputMode="decimal" value={form.fees} onChange={set("fees")} /></Field>
             <Field label="Refunds and chargebacks"><Input inputMode="decimal" value={form.refunds} onChange={set("refunds")} /></Field>
             <Field label="Other deduction"><Input inputMode="decimal" value={form.other} onChange={set("other")} /></Field>
-            <Field label="What is the other deduction?"><Input value={form.note} maxLength={500} onChange={set("note")} /></Field>
+            <Field label="What is the other deduction? (the partner sees this)"><Input value={form.note} maxLength={500} onChange={set("note")} /></Field>
           </div>
-          {isAdjustment ? <Field label="Reason for the correction"><Input value={form.reason} maxLength={500} onChange={set("reason")} /></Field> : null}
+          {isAdjustment ? <Field label="Reason for the correction (the partner sees this)"><Input value={form.reason} maxLength={500} onChange={set("reason")} /></Field> : null}
 
           <div className="rounded-lg border bg-muted/40 p-4 text-sm" aria-live="polite">
             {preview ? (
@@ -326,10 +337,11 @@ function Warning({ children }: { children: ReactNode }) {
   return <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{children}</p>;
 }
 
-function CommissionDetails({ record, original, info, isApprover, saving, editing, run, onEdit }: {
+function CommissionDetails({ record, original, info, dispute, isApprover, saving, editing, run, onEdit }: {
   record: CommissionRecord;
   original: CommissionRecord | null;
   info: EligibleCase | undefined;
+  dispute: CommissionDispute | null;
   isApprover: boolean;
   saving: boolean;
   editing: boolean;
@@ -338,6 +350,7 @@ function CommissionDetails({ record, original, info, isApprover, saving, editing
 }) {
   const [confirming, setConfirming] = useState<"approve" | "cancel" | null>(null);
   const [reason, setReason] = useState("");
+  const [reply, setReply] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState(record.partner_invoice_number ?? "");
   const [invoiceDate, setInvoiceDate] = useState(record.invoice_received_on ?? localToday());
   const [verifiedOn, setVerifiedOn] = useState(localToday());
@@ -348,9 +361,9 @@ function CommissionDetails({ record, original, info, isApprover, saving, editing
   const status = record.commission_status;
   const approved = status === "approved";
   const isDeduction = Number(record.commission_amount) < 0;
-  const canInvoice = approved && !isDeduction && !record.invoice_verified_on;
+  const canInvoice = approved && !dispute && !isDeduction && !record.invoice_verified_on;
   const canVerify = canInvoice && isApprover && Boolean(record.partner_invoice_number && record.invoice_received_on);
-  const canPay = approved && !isDeduction && isApprover && Boolean(record.invoice_verified_on);
+  const canPay = approved && !dispute && !isDeduction && isApprover && Boolean(record.invoice_verified_on);
   const canCancel = isApprover && (draft || approved || status === "disputed");
   const today = localToday();
   const money = (value: number) => formatAmount(value, record.currency);
@@ -394,6 +407,19 @@ function CommissionDetails({ record, original, info, isApprover, saving, editing
         {approved && isDeduction ? <Warning>This correction reduces what the partner is owed. Deduct it from the partner's next payment; it cannot be marked as paid.</Warning> : null}
         {!isApprover && !["paid", "cancelled", "no_commission"].includes(status) ? <p className="text-sm text-muted-foreground">Only the finance approver can approve, verify an invoice, mark as paid or cancel.</p> : null}
 
+        {dispute ? (
+          <div className="space-y-3">
+            <Warning><strong>The partner disputes this calculation:</strong> {dispute.dispute_reason}</Warning>
+            {isApprover ? (
+              <ActionForm title="Reply to the partner" button="Send reply and close" saving={saving} disabled={!reply.trim()}
+                note="The partner sees this reply in the portal. If the amount must change, add a correction or cancel this record as well. Invoice and payment steps stay closed until you reply."
+                onSubmit={() => run(() => answerCommissionDispute(record, dispute, reply), "Reply saved. The dispute is closed.")}>
+                <Field label="Your reply"><Input value={reply} maxLength={1000} onChange={(event) => setReply(event.target.value)} /></Field>
+              </ActionForm>
+            ) : null}
+          </div>
+        ) : null}
+
         {draft ? (
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" disabled={saving || editing} onClick={() => onEdit("edit")}>Edit draft</Button>
@@ -412,6 +438,7 @@ function CommissionDetails({ record, original, info, isApprover, saving, editing
           </div>
         ) : null}
 
+        {record.statement_number ? <InvoiceFiles commissionId={record.id} /> : null}
         {canInvoice ? (
           <ActionForm title="Partner invoice" button="Save invoice" saving={saving} disabled={!invoiceNumber.trim() || !invoiceDate}
             onSubmit={() => run(() => recordPartnerInvoice(record, invoiceNumber, invoiceDate), "Invoice saved.")}>
@@ -436,8 +463,8 @@ function CommissionDetails({ record, original, info, isApprover, saving, editing
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          {approved && isApprover ? <Button type="button" variant="secondary" disabled={saving} onClick={() => void run(() => markCommissionDisputed(record), "Marked as disputed.")}>Mark as disputed</Button> : null}
-          {status === "disputed" && isApprover ? <Button type="button" disabled={saving} onClick={() => void run(() => resolveCommissionDispute(record), "Dispute resolved. The approved amount stands.")}>Resolve dispute, keep amount</Button> : null}
+          {approved && !dispute && isApprover ? <Button type="button" variant="secondary" disabled={saving} onClick={() => void run(() => markCommissionDisputed(record), "Marked as disputed.")}>Mark as disputed</Button> : null}
+          {status === "disputed" && !dispute && isApprover ? <Button type="button" disabled={saving} onClick={() => void run(() => resolveCommissionDispute(record), "Dispute resolved. The approved amount stands.")}>Resolve dispute, keep amount</Button> : null}
           {record.entry_type === "revenue" && ["approved", "disputed", "paid"].includes(status) ? <Button type="button" variant="secondary" disabled={saving || editing} onClick={() => onEdit("correct")}>Add correction</Button> : null}
           {canCancel ? <Button type="button" variant="secondary" disabled={saving} onClick={() => setConfirming("cancel")}>Cancel this record</Button> : null}
         </div>
@@ -451,6 +478,42 @@ function CommissionDetails({ record, original, info, isApprover, saving, editing
         <History commissionId={record.id} />
       </CardContent>
     </Card>
+  );
+}
+
+function InvoiceFiles({ commissionId }: { commissionId: string }) {
+  const [files, setFiles] = useState<InvoiceFile[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void listInvoiceFiles(commissionId).then((result) => {
+      if (!active) return;
+      setFiles(result.data);
+      setError(result.error);
+    });
+    return () => { active = false; };
+  }, [commissionId]);
+
+  async function open(path: string) {
+    const result = await getLeadDocumentUrl(path);
+    setError(result.error);
+    if (result.data) window.open(result.data, "_blank", "noopener,noreferrer");
+  }
+
+  if (!files.length && !error) return null;
+  return (
+    <div className="space-y-2 text-sm">
+      <h4 className="font-semibold">Invoice files from the partner</h4>
+      {error ? <p role="alert" className="text-red-700">{error}</p> : null}
+      <ul className="space-y-2">
+        {files.map((file, index) => (
+          <li key={file.path} className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="secondary" onClick={() => void open(file.path)}>Open file</Button>
+            <span className="min-w-0 break-words">{file.name}{file.uploadedAt ? ` · ${new Date(file.uploadedAt).toLocaleDateString("en-CA")}` : ""}{index === 0 && files.length > 1 ? " · newest" : ""}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

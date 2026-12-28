@@ -1,4 +1,5 @@
 import { callSupabaseFunction } from "../lib/supabaseClient";
+import type { PartnerEarnings } from "../lib/partnerEarnings";
 import type { PartnerPortalDashboard } from "../types/partnerRecord";
 
 type Result<T> = { data: T | null; error: string | null };
@@ -112,6 +113,22 @@ export function resolveDocumentMimeType(file: File) {
   return MIME_BY_EXTENSION[extension] ?? file.type ?? "";
 }
 
+/** Sends a file to a one-time signed URL. Returns an error message, or null when it worked. */
+async function putFile(uploadUrl: string, file: File): Promise<string | null> {
+  try {
+    const response = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": resolveDocumentMimeType(file), "x-upsert": "false" },
+      body: file,
+    });
+    if (response.ok) return null;
+    const text = await response.text().catch(() => "");
+    return `Upload failed (${response.status}). ${text.slice(0, 160)}`.trim();
+  } catch (error) {
+    return error instanceof Error ? error.message : "Upload failed.";
+  }
+}
+
 // Upload one medical record for a referral. The file goes straight to private
 // storage through a one-time signed URL; the edge function checks ownership.
 export async function uploadPartnerReferralDocument(input: {
@@ -132,19 +149,8 @@ export async function uploadPartnerReferralDocument(input: {
   );
   if (prepared.error || !prepared.data) return { data: null, error: prepared.error ?? "Unable to prepare upload." };
 
-  try {
-    const response = await fetch(prepared.data.upload_url, {
-      method: "PUT",
-      headers: { "Content-Type": mimeType, "x-upsert": "false" },
-      body: input.file,
-    });
-    if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      return { data: null, error: `Upload failed (${response.status}). ${text.slice(0, 160)}`.trim() };
-    }
-  } catch (error) {
-    return { data: null, error: error instanceof Error ? error.message : "Upload failed." };
-  }
+  const uploadError = await putFile(prepared.data.upload_url, input.file);
+  if (uploadError) return { data: null, error: uploadError };
 
   const confirmed = await callSupabaseFunction<{ success: boolean }>("partner-portal", {
     action: "confirm_document_upload",
@@ -156,4 +162,56 @@ export async function uploadPartnerReferralDocument(input: {
     category: input.category,
   });
   return { data: confirmed.data, error: confirmed.error };
+}
+
+export async function getPartnerEarnings(): Promise<Result<PartnerEarnings>> {
+  const result = await callSupabaseFunction<PartnerEarnings>("partner-portal", { action: "get_earnings" });
+  return { data: result.data, error: result.error };
+}
+
+export async function downloadCommissionStatement(commissionId: string): Promise<{ error: string | null }> {
+  const result = await callSupabaseFunction<{ file_name: string; pdf_base64: string }>("partner-portal", {
+    action: "get_commission_statement",
+    commission_id: commissionId,
+  });
+  if (result.error || !result.data) return { error: result.error ?? "Unable to prepare the statement." };
+  const bytes = Uint8Array.from(atob(result.data.pdf_base64), (char) => char.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = result.data.file_name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return { error: null };
+}
+
+export async function openCommissionDispute(commissionId: string, reason: string): Promise<{ error: string | null }> {
+  const result = await callSupabaseFunction<{ success: boolean }>("partner-portal", {
+    action: "open_commission_dispute",
+    commission_id: commissionId,
+    reason,
+  });
+  return { error: result.error };
+}
+
+export async function sendCommissionInvoice(commissionId: string, invoiceNumber: string, file: File): Promise<{ error: string | null }> {
+  const prepared = await callSupabaseFunction<{ upload_url: string; storage_path: string }>("partner-portal", {
+    action: "create_invoice_upload",
+    commission_id: commissionId,
+    file_name: file.name,
+    mime_type: resolveDocumentMimeType(file),
+    file_size: file.size,
+  });
+  if (prepared.error || !prepared.data) return { error: prepared.error ?? "Unable to prepare upload." };
+  const uploadError = await putFile(prepared.data.upload_url, file);
+  if (uploadError) return { error: uploadError };
+  const result = await callSupabaseFunction<{ success: boolean }>("partner-portal", {
+    action: "submit_commission_invoice",
+    commission_id: commissionId,
+    invoice_number: invoiceNumber,
+    storage_path: prepared.data.storage_path,
+  });
+  return { error: result.error };
 }

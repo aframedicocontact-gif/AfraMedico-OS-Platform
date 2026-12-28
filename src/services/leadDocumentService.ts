@@ -75,6 +75,22 @@ export async function getLeadDocumentUrl(storagePath: string): Promise<Result<st
   return { data: `${storageBase()}${body.signedURL}`, error: null };
 }
 
+/** Lists the files directly inside one private folder, newest first. */
+export async function listStorageFolder(folder: string): Promise<Result<Array<{ name: string; created_at: string | null }>>> {
+  const response = await fetchWithSession(`${storageBase()}/object/list/${LEAD_DOCUMENTS_BUCKET}`, (accessToken) => ({
+    method: "POST",
+    headers: {
+      apikey: supabaseConfig.anonKey,
+      Authorization: `Bearer ${accessToken ?? supabaseConfig.anonKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ prefix: folder, limit: 100, sortBy: { column: "created_at", order: "desc" } }),
+  }));
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !Array.isArray(body)) return { data: null, error: body?.message ?? body?.error ?? "Unable to list the files." };
+  return { data: body, error: null };
+}
+
 export async function uploadLeadDocumentAsStaff(input: {
   leadId: string;
   file: File;

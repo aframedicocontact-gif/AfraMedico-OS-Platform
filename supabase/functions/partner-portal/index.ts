@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { renderCommissionStatement } from "../_shared/commissionStatementPdf.ts";
+import { EARNINGS_ACTIONS, handlePartnerEarnings } from "../_shared/partnerEarnings.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -121,7 +123,7 @@ serve(async (req) => {
 
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     const action = body?.action;
-    if (!['get_dashboard', 'sign_agreement', 'sign_agreement_v2', 'submit_referral', 'get_download_url', 'create_document_upload', 'confirm_document_upload'].includes(String(action))) {
+    if (!['get_dashboard', 'sign_agreement', 'sign_agreement_v2', 'submit_referral', 'get_download_url', 'create_document_upload', 'confirm_document_upload', ...EARNINGS_ACTIONS].includes(String(action))) {
       return json({ error: 'Invalid action' }, 400);
     }
 
@@ -337,6 +339,19 @@ serve(async (req) => {
         return json({ error: 'Unable to generate download link' }, 500);
       }
       return json({ success: true, url: signedUrl.signedUrl, expires_in: 300 });
+    }
+
+    if (EARNINGS_ACTIONS.includes(String(action))) {
+      const reply = await handlePartnerEarnings({
+        admin,
+        action: String(action),
+        body,
+        organizationId: link.organization_id,
+        partner,
+        profile,
+        renderStatement: renderCommissionStatement,
+      });
+      return json(reply.body, reply.status);
     }
 
     if (action === 'submit_referral') {

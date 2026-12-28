@@ -17,5 +17,6 @@ describe("sample data labels", () => {
     expect(getSampleDataLevel({ name: "partner-acquisition-pipeline" })).toBeNull();
     expect(getSampleDataLevel({ name: "lead-directory" })).toBeNull();
     expect(getSampleDataLevel({ name: "cases" })).toBeNull();
+    expect(getSampleDataLevel({ name: "finance-commission-engine" })).toBeNull();
   });
 });

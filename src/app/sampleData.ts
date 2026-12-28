@@ -60,7 +60,6 @@ const fullSampleViews = new Set<AppView["name"]>([
   "finance-case-queue",
   "finance-case-workspace",
   "finance-invoice-tracker",
-  "finance-commission-engine",
   "finance-partner-settlement",
   "finance-revenue-protection",
   "finance-audit-trail",

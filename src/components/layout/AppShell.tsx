@@ -276,7 +276,7 @@ export function AppShell({ children, caseContext, currentView, onNavigate, onSig
         <div className="border-t border-white/10 p-4">
           <div className="rounded-lg border border-white/10 bg-white/8 p-3 text-sm text-emerald-50">
             <p className="font-medium text-white">Live workspace</p>
-            <p className="mt-1 text-emerald-100">Partners, prospects and leads are live. Pages marked Sample data are demonstration only.</p>
+            <p className="mt-1 text-emerald-100">Partners, prospects, leads and commissions are live. Pages marked Sample data are demonstration only.</p>
           </div>
           {onSignOut ? (
             <button

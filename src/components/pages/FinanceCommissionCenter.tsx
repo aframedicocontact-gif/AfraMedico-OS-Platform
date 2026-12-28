@@ -17,6 +17,7 @@ import type {
   InvoiceStatus,
   PaymentStatus,
 } from "../../types/finance";
+import { CommissionEngineLive } from "../finance/CommissionEngineLive";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -67,7 +68,7 @@ export function FinanceCommissionCenter({ data, page, caseId, onNavigate }: Fina
       {page === "queue" ? <CaseFinancialQueue data={data} onNavigate={onNavigate} /> : null}
       {page === "workspace" ? <CaseFinanceWorkspace data={data} financialCase={selectedCase} onNavigate={onNavigate} /> : null}
       {page === "invoice-tracker" ? <InvoicePaymentTracker data={data} /> : null}
-      {page === "commission-engine" ? <CommissionEngine data={data} onNavigate={onNavigate} /> : null}
+      {page === "commission-engine" ? <CommissionEngineLive /> : null}
       {page === "partner-settlement" ? <PartnerSettlement data={data} /> : null}
       {page === "revenue-protection" ? <RevenueProtection data={data} onNavigate={onNavigate} /> : null}
       {page === "audit-trail" ? <FinancialAuditTrail data={data} /> : null}
@@ -291,10 +292,6 @@ function CaseFinanceWorkspace({ data, financialCase, onNavigate }: { data: Finan
 
 function InvoicePaymentTracker({ data }: { data: FinanceData }) {
   return <ScrollableTable title="Invoice & Payment Tracker" description="Tracks invoice lifecycle from draft to refund/cancelled states." minWidth="1200px" headers={["Invoice", "Case", "Quote", "Status", "Amount", "Issued", "Due", "Deposit", "Balance"]} rows={data.invoices.map((item) => [item.invoiceId, item.caseId, item.quoteId, <InvoiceStatusBadge key="s" status={item.status} />, money(item.amount), item.issuedDate, item.dueDate, money(item.depositRequired), money(item.balanceDue)])} />;
-}
-
-function CommissionEngine({ data, onNavigate }: { data: FinanceData; onNavigate: (view: AppView) => void }) {
-  return <ScrollableTable title="Commission Engine" description="Commission Owner changes are visual-only here, but every future override must require reason and audit trail." minWidth="1500px" headers={["Commission", "Case", "Owner", "Partner", "Partner Type", "Rate", "Amount", "AfraMedico Share", "Hospital Commission", "Split", "Manual Override", "Reason", "Approved By", "Decision Date", "Status"]} rows={data.partnerCommissions.map((item) => [item.commissionId, item.caseId, item.commissionOwner, item.partner, item.partnerType, `${item.commissionRate}%`, money(item.commissionAmount), money(item.aframedicoShare), money(item.hospitalCommission), item.splitCommission ? "Yes" : "No", item.manualOverride ? "Yes" : "No", item.overrideReason, item.approvedBy, item.decisionDate, <Badge key="s" tone={item.status === "Disputed" ? "danger" : item.status === "Paid" || item.status === "Approved" ? "success" : "warning"}>{item.status}</Badge>])} onRowClick={(index) => onNavigate({ name: "finance-case-workspace", caseId: data.partnerCommissions[index].caseId })} />;
 }
 
 function PartnerSettlement({ data }: { data: FinanceData }) {

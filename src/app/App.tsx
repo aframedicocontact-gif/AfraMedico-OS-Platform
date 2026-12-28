@@ -386,6 +386,11 @@ export function App() {
     openLogin();
   }
 
+  function openResetPassword() {
+    window.history.replaceState({}, "", "/reset-password");
+    setView({ name: "reset-password" });
+  }
+
   function openPartnerDashboard() {
     window.history.replaceState({}, "", "/partner/dashboard");
     setView({ name: "partner-dashboard" });
@@ -397,7 +402,7 @@ export function App() {
   }
 
   if (view.name === "login") {
-    return <LoginPage onSignedIn={openMissionControl} />;
+    return <LoginPage onForgotPassword={openResetPassword} onSignedIn={openMissionControl} />;
   }
 
   if (view.name === "reset-password") {
@@ -436,7 +441,7 @@ export function App() {
           </p>
           <h1 className="mt-2 text-2xl font-semibold text-emerald-950">Checking access</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Verifying your Supabase session before opening the internal workspace.
+            Please wait while we check your sign-in.
           </p>
         </div>
       </div>
@@ -444,7 +449,7 @@ export function App() {
   }
 
   if (authRequired && !isAuthenticated) {
-    return <LoginPage onSignedIn={openMissionControl} />;
+    return <LoginPage onForgotPassword={openResetPassword} onSignedIn={openMissionControl} />;
   }
 
   // Every staff view has its own URL (see routes.ts), so pages can be linked and survive a refresh.

@@ -30,6 +30,9 @@ export type PasswordRecoveryTokens = {
   type: string | null;
 };
 
+// One password rule for activation and password reset.
+export const MIN_PASSWORD_LENGTH = 10;
+
 const authListeners = new Set<AuthChangeCallback>();
 
 // supabaseClient refreshes the access token in the background (or clears the
@@ -178,6 +181,28 @@ export async function adoptSessionFromTokens(tokens: PasswordRecoveryTokens) {
   notifyAuthListeners("SIGNED_IN", session);
 
   return session;
+}
+
+// Supabase answers the same way whether or not the address has an account, so
+// callers must show a neutral message and never confirm that an account exists.
+export async function requestPasswordReset(email: string) {
+  if (!supabaseConfig.isConfigured) {
+    throw new Error("Password reset is not available right now.");
+  }
+
+  const redirectTo = encodeURIComponent(`${window.location.origin}/reset-password`);
+  const response = await fetch(authUrl(`/recover?redirect_to=${redirectTo}`), {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+
+  if (response.status === 429) {
+    throw new Error("Too many requests. Please wait a few minutes and try again.");
+  }
+  if (!response.ok) {
+    throw new Error("We could not send the reset link. Please try again later or contact partners@aframedico.com.");
+  }
 }
 
 export async function updatePasswordWithRecoveryToken(accessToken: string, password: string) {

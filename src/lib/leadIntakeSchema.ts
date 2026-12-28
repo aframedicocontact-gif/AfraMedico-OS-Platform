@@ -38,3 +38,9 @@ export function buildInternationalNumber(countryCode: string, localNumber: strin
   const cleanLocal = localNumber.replace(/\D/g, "");
   return countryCode && cleanLocal ? `${countryCode} ${cleanLocal}` : "";
 }
+
+// Value that follows the chosen country (calling code, nationality). It changes
+// with the country until the user types a different value.
+export function followCountry(current: string, previousCountryValue = "", nextCountryValue = "") {
+  return !current || current === previousCountryValue ? nextCountryValue : current;
+}

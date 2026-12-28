@@ -3,13 +3,13 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { useAuth } from "../../contexts/AuthContext";
-import { BackendConnectionStatus } from "../auth/BackendConnectionStatus";
 
 type LoginPageProps = {
   onSignedIn: () => void;
+  onForgotPassword: () => void;
 };
 
-export function LoginPage({ onSignedIn }: LoginPageProps) {
+export function LoginPage({ onSignedIn, onForgotPassword }: LoginPageProps) {
   const { isAuthenticated, loading, signIn, signOut, user } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,9 +34,9 @@ export function LoginPage({ onSignedIn }: LoginPageProps) {
           <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">
             AfraMedico OS Platform
           </p>
-          <h1 className="mt-2 text-3xl font-semibold text-emerald-950">Development Login</h1>
+          <h1 className="mt-2 text-3xl font-semibold text-emerald-950">Sign in to AfraMedico</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Supabase authentication foundation for the development backend only.
+            For AfraMedico referral partners and staff. Use the email address and password for your account.
           </p>
         </div>
 
@@ -48,11 +48,11 @@ export function LoginPage({ onSignedIn }: LoginPageProps) {
             {isAuthenticated ? (
               <div className="space-y-4">
                 <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
-                  Signed in as {user?.email ?? "development user"}.
+                  Signed in as {user?.email ?? "your account"}.
                 </div>
                 <div className="flex gap-2">
                   <Button type="button" onClick={onSignedIn}>
-                    Open Mission Control
+                    Continue
                   </Button>
                   <Button type="button" variant="secondary" onClick={() => void signOut()}>
                     Sign Out
@@ -75,9 +75,18 @@ export function LoginPage({ onSignedIn }: LoginPageProps) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground" htmlFor="password">
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-sm font-medium text-foreground" htmlFor="password">
+                      Password
+                    </label>
+                    <button
+                      className="text-sm font-medium text-emerald-700 underline-offset-4 hover:underline"
+                      onClick={onForgotPassword}
+                      type="button"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
                   <Input
                     autoComplete="current-password"
                     id="password"
@@ -96,14 +105,12 @@ export function LoginPage({ onSignedIn }: LoginPageProps) {
                   {loading ? "Signing in..." : "Sign In"}
                 </Button>
                 <p className="text-xs leading-5 text-muted-foreground">
-                  Development login only. Organization linking, role enforcement, and production access controls are not fully enabled yet.
+                  New partners set their password from the activation link in their invitation email. Need help? Contact partners@aframedico.com.
                 </p>
               </form>
             )}
           </CardContent>
         </Card>
-
-        <BackendConnectionStatus />
       </div>
     </div>
   );

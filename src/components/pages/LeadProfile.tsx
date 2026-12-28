@@ -365,7 +365,7 @@ export function LeadProfile({ lead, onNavigate, onLeadUpdated }: LeadProfileProp
           </Button>
           <Button variant="secondary" type="button" onClick={recordEmailConversation}>
             <Mail className="h-4 w-4" />
-            Send Initial Email
+            Record Email Sent
           </Button>
           <Button variant="secondary" type="button" onClick={openWhatsApp}>
             <MessageCircle className="h-4 w-4" />

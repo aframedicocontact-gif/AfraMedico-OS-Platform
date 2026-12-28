@@ -5,7 +5,8 @@ import {
   getCountryOptionByName,
   nationalityOptions,
 } from "../../data/countryDataset";
-import { buildInternationalNumber, commonTreatments, preferredLanguages } from "../../lib/leadIntakeSchema";
+import { buildInternationalNumber, commonTreatments, followCountry, preferredLanguages } from "../../lib/leadIntakeSchema";
+import { getPartnerReferralStage } from "../../lib/partnerReferralStage";
 import {
   getPartnerAgreementDownloadUrl,
   getPartnerDashboard,
@@ -252,6 +253,7 @@ function ReferralRow({ referral, onUploaded }: { referral: PartnerPortalReferral
   const inputRef = useRef<HTMLInputElement>(null);
   const documents = referral.documents ?? [];
   const needsRecords = documents.length === 0;
+  const stage = getPartnerReferralStage(referral.pipeline_stage ?? referral.lead_status ?? referral.referral_status);
 
   async function handleUpload() {
     if (files.length === 0) return;
@@ -283,7 +285,10 @@ function ReferralRow({ referral, onUploaded }: { referral: PartnerPortalReferral
         <strong>{referral.lead_code ?? referral.referral_code}</strong>
         <span>{referral.patient_full_name}</span>
         <span>{referral.requested_treatment}</span>
-        <span>{(referral.pipeline_stage ?? referral.lead_status ?? referral.referral_status).replaceAll("_", " ")}</span>
+        <div>
+          <p className="font-medium">{stage.label}</p>
+          {stage.description ? <p className="text-xs text-muted-foreground">{stage.description}</p> : null}
+        </div>
         <div className="flex items-center gap-2 md:justify-end">
           {needsRecords ? <Badge tone="warning">Records needed</Badge> : <Badge tone="success">{documents.length} record{documents.length === 1 ? "" : "s"}</Badge>}
           <Button className="h-8 px-3 text-xs" variant={needsRecords ? "primary" : "secondary"} onClick={() => setOpen((value) => !value)}>
@@ -467,10 +472,10 @@ function ReferralForm({ onSaved, setError }: { onSaved: (code: string, leadCode?
     nationality: "",
     gender: "Female",
     preferred_language: "English",
-    phone_country_code: "+234",
+    phone_country_code: "",
     phone_local_number: "",
     patient_phone: "",
-    whatsapp_country_code: "+234",
+    whatsapp_country_code: "",
     whatsapp_local_number: "",
     whatsapp: "",
     patient_email: "",
@@ -509,12 +514,13 @@ function ReferralForm({ onSaved, setError }: { onSaved: (code: string, leadCode?
     setForm((current) => {
       const next = { ...current, [key]: value };
       if (key === "patient_country") {
+        const previous = getCountryOptionByName(current.patient_country);
         const country = getCountryOptionByName(String(value));
-        if (country) {
-          next.nationality = current.nationality || country.nationality;
-          next.phone_country_code = current.phone_country_code || country.callingCode;
-          next.whatsapp_country_code = current.whatsapp_country_code || country.callingCode;
-        }
+        next.nationality = followCountry(current.nationality, previous?.nationality, country?.nationality);
+        next.phone_country_code = followCountry(current.phone_country_code, previous?.callingCode, country?.callingCode);
+        next.whatsapp_country_code = followCountry(current.whatsapp_country_code, previous?.callingCode, country?.callingCode);
+        next.patient_phone = buildInternationalNumber(next.phone_country_code, next.phone_local_number);
+        next.whatsapp = buildInternationalNumber(next.whatsapp_country_code, next.whatsapp_local_number);
       }
       if (key === "phone_country_code" || key === "phone_local_number") {
         next.patient_phone = buildInternationalNumber(next.phone_country_code, next.phone_local_number);
@@ -556,7 +562,7 @@ function ReferralForm({ onSaved, setError }: { onSaved: (code: string, leadCode?
         <PartnerPhoneField label="WhatsApp" code={form.whatsapp_country_code} localNumber={form.whatsapp_local_number} onCodeChange={(value) => field("whatsapp_country_code", value)} onLocalNumberChange={(value) => field("whatsapp_local_number", value)} />
         <PartnerField label="Primary Email" type="email" value={form.patient_email} onChange={(value) => field("patient_email", value)} required />
         <PartnerField label="Confirm Email" type="email" value={form.confirm_email} onChange={(value) => field("confirm_email", value)} required />
-        <PartnerField label="Email Verified" value={emailStatus === "Verified" ? "Yes" : "No"} readOnly />
+        <PartnerField label="Emails match" value={emailStatus === "Verified" ? "Yes" : "No"} readOnly />
         <PartnerField label="Verification Status" value={emailStatus} readOnly />
         <PartnerField label="Lead Source" value="Referral Partner" readOnly />
       </PartnerReferralSection>
@@ -680,7 +686,7 @@ function PartnerPhoneField({
     <label className="space-y-1.5">
       <span className="text-sm font-medium">{label}{required ? " *" : ""}</span>
       <div className="grid grid-cols-[140px_1fr] gap-2">
-        <Input list={`${label.toLowerCase()}-partner-calling-codes`} value={code} onChange={(event) => onCodeChange(event.target.value)} />
+        <Input list={`${label.toLowerCase()}-partner-calling-codes`} value={code} onChange={(event) => onCodeChange(event.target.value)} placeholder="Country code" />
         <Input value={localNumber} onChange={(event) => onLocalNumberChange(event.target.value)} inputMode="tel" placeholder="Local number only" />
       </div>
       <datalist id={`${label.toLowerCase()}-partner-calling-codes`}>
@@ -728,6 +734,8 @@ function validatePartnerReferralForm(form: PartnerReferralFormState) {
   if (!form.patient_country.trim()) errors.push("Country is required.");
   if (!form.date_of_birth.trim()) errors.push("Date of birth is required.");
   if (!form.patient_phone.trim() && !form.phone_local_number.trim()) errors.push("Phone is required.");
+  if (form.phone_local_number.trim() && !form.phone_country_code.trim()) errors.push("Phone country code is required.");
+  if (form.whatsapp_local_number.trim() && !form.whatsapp_country_code.trim()) errors.push("WhatsApp country code is required.");
   if (!form.patient_email.trim()) errors.push("Primary email is required.");
   if (!form.confirm_email.trim()) errors.push("Confirm email is required.");
   if (form.patient_email.trim() && !emailPattern.test(form.patient_email.trim())) errors.push("Email format is invalid.");

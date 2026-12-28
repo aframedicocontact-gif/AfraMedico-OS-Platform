@@ -838,6 +838,8 @@ export function validateLeadInput(input: CreateLeadInput): LeadValidationResult 
   if (!input.dateOfBirth.trim()) errors.push("Date of birth is required.");
   if (!input.interestedTreatment.trim()) errors.push("Interested treatment is required.");
   if (!input.phone.trim() && !input.phoneLocalNumber.trim()) errors.push("Phone is required.");
+  if (input.phoneLocalNumber.trim() && !input.phoneCountryCode.trim()) errors.push("Phone country code is required.");
+  if (input.whatsappLocalNumber.trim() && !input.whatsappCountryCode.trim()) errors.push("WhatsApp country code is required.");
   if (!input.email.trim()) errors.push("Primary email is required.");
   if (!input.confirmEmail.trim()) errors.push("Confirm email is required.");
   if (!isValidEmail(input.email)) errors.push("Email format is invalid.");

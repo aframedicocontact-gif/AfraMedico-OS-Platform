@@ -8,7 +8,7 @@ import {
   getCountryOptionByName,
   nationalityOptions,
 } from "../../data/countryDataset";
-import { buildInternationalNumber, commonTreatments, preferredLanguages } from "../../lib/leadIntakeSchema";
+import { buildInternationalNumber, commonTreatments, followCountry, preferredLanguages } from "../../lib/leadIntakeSchema";
 import {
   calculateLeadAge,
   createLead,
@@ -36,10 +36,10 @@ const defaultLeadInput: CreateLeadInput = {
   country: "",
   city: "",
   nationality: "",
-  phoneCountryCode: "+234",
+  phoneCountryCode: "",
   phoneLocalNumber: "",
   phone: "",
-  whatsappCountryCode: "+234",
+  whatsappCountryCode: "",
   whatsappLocalNumber: "",
   whatsapp: "",
   email: "",
@@ -95,12 +95,13 @@ export function AddLead({ existingLeads, onLeadCreated, onNavigate }: AddLeadPro
       }
 
       if (key === "country") {
+        const previous = getCountryOptionByName(current.country);
         const country = getCountryOptionByName(String(value));
-        if (country) {
-          next.nationality = current.nationality || country.nationality;
-          next.phoneCountryCode = current.phoneCountryCode || country.callingCode;
-          next.whatsappCountryCode = current.whatsappCountryCode || country.callingCode;
-        }
+        next.nationality = followCountry(current.nationality, previous?.nationality, country?.nationality);
+        next.phoneCountryCode = followCountry(current.phoneCountryCode, previous?.callingCode, country?.callingCode);
+        next.whatsappCountryCode = followCountry(current.whatsappCountryCode, previous?.callingCode, country?.callingCode);
+        next.phone = buildInternationalNumber(next.phoneCountryCode, next.phoneLocalNumber);
+        next.whatsapp = buildInternationalNumber(next.whatsappCountryCode, next.whatsappLocalNumber);
       }
 
       if (key === "phoneCountryCode" || key === "phoneLocalNumber") {
@@ -135,7 +136,7 @@ export function AddLead({ existingLeads, onLeadCreated, onNavigate }: AddLeadPro
       !form.country.trim() ? "country" : "",
       !form.dateOfBirth.trim() ? "dateOfBirth" : "",
       !form.interestedTreatment.trim() ? "interestedTreatment" : "",
-      !form.phone.trim() && !form.phoneLocalNumber.trim() ? "phone" : "",
+      !form.phone.trim() ? "phone" : "",
       !form.email.trim() ? "email" : "",
       !form.confirmEmail.trim() ? "confirmEmail" : "",
       form.email.trim() && form.confirmEmail.trim() && form.email.trim().toLowerCase() !== form.confirmEmail.trim().toLowerCase() ? "confirmEmail" : "",
@@ -230,7 +231,7 @@ export function AddLead({ existingLeads, onLeadCreated, onNavigate }: AddLeadPro
             <PhoneField label="WhatsApp" code={form.whatsappCountryCode} localNumber={form.whatsappLocalNumber} onCodeChange={(value) => updateField("whatsappCountryCode", value)} onLocalNumberChange={(value) => updateField("whatsappLocalNumber", value)} />
             <Field label="Primary Email" placeholder="patient@example.com" type="email" value={form.email} onChange={(value) => updateField("email", value)} required invalid={invalidFields.includes("email")} />
             <Field label="Confirm Email" placeholder="patient@example.com" type="email" value={form.confirmEmail} onChange={(value) => updateField("confirmEmail", value)} required invalid={invalidFields.includes("confirmEmail")} />
-            <Field label="Email Verified" placeholder="Derived" value={form.emailVerified} onChange={() => undefined} readOnly />
+            <Field label="Emails match" placeholder="Derived" value={form.emailVerified} onChange={() => undefined} readOnly />
             <Field label="Verification Status" placeholder="Derived" value={form.emailVerificationStatus} onChange={() => undefined} readOnly />
             <SelectField label="Lead Source" value={form.leadSource} onChange={(value) => updateField("leadSource", value as CreateLeadInput["leadSource"])}>
               <option>Website</option>
@@ -325,14 +326,10 @@ export function AddLead({ existingLeads, onLeadCreated, onNavigate }: AddLeadPro
 
         <Card className="h-fit border-emerald-100 bg-emerald-50/50">
           <CardHeader>
-            <CardTitle>Prototype Behavior</CardTitle>
+            <CardTitle>Save Lead</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-sm text-muted-foreground">
-            <p>This intake validates the patient lead workflow before backend work begins.</p>
-            <div className="rounded-md border bg-white p-3">
-              <p className="font-medium text-emerald-950">Frontend-only</p>
-              <p className="mt-1">Saved leads are stored in local development storage and appear in the lead directory.</p>
-            </div>
+            <p>Fields marked * are required. After saving, the lead appears in the lead directory.</p>
             <div className="flex flex-col gap-2">
               <Button type="submit" disabled={saving}>
                 {saving ? "Saving..." : "Save Lead"}
@@ -455,7 +452,7 @@ function PhoneField({
     <label className="space-y-1.5">
       <span className="text-sm font-medium">{label}{required ? " *" : ""}</span>
       <div className="grid grid-cols-[140px_1fr] gap-2">
-        <Input className={invalid ? "border-red-400 bg-red-50" : undefined} list={`${label.toLowerCase()}-calling-codes`} value={code} onChange={(event) => onCodeChange(event.target.value)} placeholder="+234" />
+        <Input className={invalid ? "border-red-400 bg-red-50" : undefined} list={`${label.toLowerCase()}-calling-codes`} value={code} onChange={(event) => onCodeChange(event.target.value)} placeholder="Country code" />
         <Input className={invalid ? "border-red-400 bg-red-50" : undefined} value={localNumber} onChange={(event) => onLocalNumberChange(event.target.value)} placeholder="Local number only" inputMode="tel" />
       </div>
       <datalist id={`${label.toLowerCase()}-calling-codes`}>

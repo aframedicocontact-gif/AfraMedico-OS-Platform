@@ -9,6 +9,7 @@ import {
   getPasswordRecoveryTokensFromLocation,
   getSession,
   updateCurrentUserPassword,
+  MIN_PASSWORD_LENGTH,
 } from "../../services/authService";
 import {
   completePartnerActivationProfile,
@@ -217,8 +218,8 @@ export function PartnerActivation({ onDone, onDashboard }: PartnerActivationProp
   async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaveError(null);
-    if (password.length < 10) {
-      setSaveError("Use at least 10 characters for your password.");
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setSaveError(`Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`);
       return;
     }
     if (password !== confirmPassword) {

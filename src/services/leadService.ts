@@ -1238,6 +1238,31 @@ export async function convertLeadToCase(lead: Lead): Promise<{
     };
   }
 
+  // Another tab or staff member may have converted this Lead since the page loaded.
+  const latest = await getLeadById(lead.id);
+  if (latest.error || !latest.data) {
+    return {
+      lead: null,
+      patientId: null,
+      caseId: null,
+      caseCode: null,
+      matchedExistingPatient: false,
+      error: latest.error ?? "This Lead could not be checked before conversion.",
+      source: latest.source,
+    };
+  }
+  if (latest.data.caseId && latest.data.caseId !== "Pending case") {
+    return {
+      lead: latest.data,
+      patientId: latest.data.patientId,
+      caseId: latest.data.caseId,
+      caseCode: latest.data.caseId,
+      matchedExistingPatient: true,
+      error: null,
+      source: "live",
+    };
+  }
+
   const existingPatient = await findExistingPatientForLead(lead, organizationId);
   let patient = existingPatient;
 

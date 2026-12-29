@@ -35,6 +35,7 @@ export type PartnerProspect = {
   outreach_status: PartnerProspectOutreachStatus;
   invitation_sent_at: string | null;
   last_email_status: string | null;
+  follow_up_count?: number;
   partner_id?: string | null;
   partner_network_intake_id?: string | null;
   applied_at?: string | null;
@@ -49,6 +50,7 @@ export type PartnerProspectImportCandidate = Omit<
   | "outreach_status"
   | "invitation_sent_at"
   | "last_email_status"
+  | "follow_up_count"
   | "partner_id"
   | "partner_network_intake_id"
   | "applied_at"
@@ -85,7 +87,9 @@ export type PartnerProspectEmailTemplateType =
   | "organization"
   | "organization_follow_up"
   | "nurse"
-  | "nurse_follow_up";
+  | "nurse_follow_up"
+  | "nurse_follow_up_2"
+  | "organization_follow_up_2";
 
 export type PartnerProspectEmailRender = {
   subject: string;

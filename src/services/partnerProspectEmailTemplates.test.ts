@@ -76,6 +76,25 @@ describe("partner prospect email templates", () => {
     }
   });
 
+  it("sends the second reminder text after one reminder", () => {
+    const nurse = renderPartnerProspectEmail(prospect({ email_campaign_group: "Nurse Invitation", outreach_status: "email_sent", follow_up_count: 1 }));
+    expect(nurse.subject).toBe("Second reminder: your invitation to join AfraMedico's partner network");
+    expect(nurse.text).toContain("This is my second reminder about my invitation to join");
+    expect(nurse.text).toContain("Receive training from us");
+    expect(nurse.html).toContain("utm_campaign=nurse_partner_followup_2");
+    const hospital = renderPartnerProspectEmail(prospect({
+      full_name: "Cardiocare Hospital",
+      source: "Authority Discovery (web search)",
+      outreach_status: "email_sent",
+      follow_up_count: 1,
+    }));
+    expect(hospital.subject).toBe("Second reminder: our invitation to Cardiocare Hospital to join the AfraMedico partner network");
+    expect(hospital.html).toContain("utm_campaign=hospital_partner_followup_2");
+    for (const body of [nurse.text, nurse.html, hospital.text, hospital.html]) {
+      expect(body).not.toMatch(/independent|Indeed|{{/);
+    }
+  });
+
   it("keeps the applicant invitation for everyone else", () => {
     const applicant = prospect({});
     expect(getTemplateType(applicant)).toBe("standard");

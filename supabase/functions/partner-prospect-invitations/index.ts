@@ -45,6 +45,7 @@ type Prospect = {
   outreach_status: string;
   partner_id?: string | null;
   source?: string | null;
+  follow_up_count?: number | null;
 };
 
 // Applied, approved/invited, active or declined partners never receive
@@ -66,6 +67,12 @@ function isNurseProspect(prospect: Prospect) {
 // instead of the first invitation. Keep in sync with partnerProspectEmailTemplates.ts.
 function isFollowUp(prospect: Prospect) {
   return prospect.outreach_status === "email_sent";
+}
+
+// follow_up_count = reminders already sent. A prospect who had one gets the second text next.
+const MAX_FOLLOW_UPS = 2;
+function isSecondFollowUp(prospect: Prospect) {
+  return isFollowUp(prospect) && (prospect.follow_up_count ?? 0) >= 1;
 }
 
 function isOrganizationProspect(prospect: Prospect) {
@@ -105,9 +112,9 @@ function trackedApplicationUrl(prospect: Prospect) {
     utm_source: "partner_invitation_email",
     utm_medium: "email",
     utm_campaign: isNurseProspect(prospect)
-      ? isFollowUp(prospect) ? "nurse_partner_followup" : "nurse_partner_invitation"
+      ? isSecondFollowUp(prospect) ? "nurse_partner_followup_2" : isFollowUp(prospect) ? "nurse_partner_followup" : "nurse_partner_invitation"
       : isOrganizationProspect(prospect)
-      ? isFollowUp(prospect) ? "hospital_partner_followup" : "hospital_partner_invitation"
+      ? isSecondFollowUp(prospect) ? "hospital_partner_followup_2" : isFollowUp(prospect) ? "hospital_partner_followup" : "hospital_partner_invitation"
       : "partner_invitation",
   });
   if (country) params.set("utm_content", country);
@@ -288,6 +295,69 @@ Kind regards,
 Soheil Najafi Mehri
 Founder and CEO, AfraMedico`;
 
+const nurseSecondFollowUpHtml = `<p>Dear {{full_name}},</p>
+<p>This is my second reminder about my invitation to join AfraMedico's Global Referral Partner Network.</p>
+<p>As a fellow nurse, I know that patients and families come to nurses first. Many of them need treatment that is not available where they live. As our Referral Partner, alongside your current role, you can:</p>
+<ul>
+<li><strong>Help patients</strong> reach accredited hospitals abroad, with our team coordinating their care.</li>
+<li><strong>Earn additional income</strong> from successful referrals, under a clear written agreement.</li>
+<li><strong>Receive training</strong> from us, so you have the knowledge you need for this role.</li>
+</ul>
+<p>There is no fee to join. Please open the link below to see how the partnership works and to apply. It takes about 5 minutes.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Read about the role and apply</a>
+</div>
+<p>If you have a question, simply reply to this email.</p>
+<p>With respect,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico<br>Nurse, 30+ years in critical care and international patient case management</p>`;
+const nurseSecondFollowUpText = `Dear {{full_name}},
+
+This is my second reminder about my invitation to join AfraMedico's Global Referral Partner Network.
+
+As a fellow nurse, I know that patients and families come to nurses first. Many of them need treatment that is not available where they live. As our Referral Partner, alongside your current role, you can:
+
+- Help patients reach accredited hospitals abroad, with our team coordinating their care.
+- Earn additional income from successful referrals, under a clear written agreement.
+- Receive training from us, so you have the knowledge you need for this role.
+
+There is no fee to join. Please open the link below to see how the partnership works and to apply. It takes about 5 minutes.
+
+Read about the role and apply:
+{{application_url}}
+
+If you have a question, simply reply to this email.
+
+With respect,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
+Nurse, 30+ years in critical care and international patient case management`;
+
+const orgSecondFollowUpHtml = `<p>Dear {{full_name}} team,</p>
+<p>This is our second reminder about our invitation to join the AfraMedico Global Referral Partner Network.</p>
+<p>As our partner, your team can refer patients who need treatment that is not easily available locally. We prepare the medical file, communicate with the treating hospital, and give you one named coordinator. With the patient's consent, the medical reports come back to you for follow-up care. We will also train your team on the referral process.</p>
+<p>Please open the link below to see how the partnership works and to apply.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Learn about the partnership and apply</a>
+</div>
+<p>Kind regards,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico</p>`;
+const orgSecondFollowUpText = `Dear {{full_name}} team,
+
+This is our second reminder about our invitation to join the AfraMedico Global Referral Partner Network.
+
+As our partner, your team can refer patients who need treatment that is not easily available locally. We prepare the medical file, communicate with the treating hospital, and give you one named coordinator. With the patient's consent, the medical reports come back to you for follow-up care. We will also train your team on the referral process.
+
+Please open the link below to see how the partnership works and to apply.
+
+Learn about the partnership and apply:
+{{application_url}}
+
+Kind regards,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico`;
+
 function renderFollowUp(prospect: Prospect, subjectTemplate: string, previewText: string, html: string, text: string) {
   const subject = interpolate(subjectTemplate, prospect, false);
   return {
@@ -299,6 +369,24 @@ function renderFollowUp(prospect: Prospect, subjectTemplate: string, previewText
 }
 
 function renderEmail(prospect: Prospect) {
+  if (isSecondFollowUp(prospect) && isNurseProspect(prospect)) {
+    return renderFollowUp(
+      prospect,
+      "Second reminder: your invitation to join AfraMedico's partner network",
+      "Help patients, earn additional income and receive training from us.",
+      nurseSecondFollowUpHtml,
+      nurseSecondFollowUpText,
+    );
+  }
+  if (isSecondFollowUp(prospect) && !isNurseProspect(prospect) && isOrganizationProspect(prospect)) {
+    return renderFollowUp(
+      prospect,
+      "Second reminder: our invitation to {{full_name}} to join the AfraMedico partner network",
+      "See how the referral partnership works and apply.",
+      orgSecondFollowUpHtml,
+      orgSecondFollowUpText,
+    );
+  }
   if (isFollowUp(prospect) && isNurseProspect(prospect)) {
     return renderFollowUp(
       prospect,
@@ -860,7 +948,8 @@ async function handleSendInvitationsRequest(
     const alreadySent = isFollowUp(prospect);
     // Indeed applicants are emailed once only; follow-ups are for nurses and organisations.
     const followUpBlocked = alreadySent && !isNurseProspect(prospect) && !isOrganizationProspect(prospect);
-    if (isTalentPool || inPartnerPipeline || followUpBlocked) { excluded += 1; continue; }
+    const followUpsDone = alreadySent && (prospect.follow_up_count ?? 0) >= MAX_FOLLOW_UPS;
+    if (isTalentPool || inPartnerPipeline || followUpBlocked || followUpsDone) { excluded += 1; continue; }
     // Staff may resend on purpose as a reminder; it is counted, not blocked.
     if (alreadySent) duplicateWarnings += 1;
     try {
@@ -871,6 +960,7 @@ async function handleSendInvitationsRequest(
         .update({
           // A reminder never moves a prospect who has applied or joined back to "email_sent".
           ...(prospect.outreach_status === "new" || !prospect.outreach_status ? { outreach_status: "email_sent" } : {}),
+          ...(alreadySent ? { follow_up_count: (prospect.follow_up_count ?? 0) + 1 } : {}),
           invitation_sent_at: new Date().toISOString(),
           last_email_status: "sent",
         })

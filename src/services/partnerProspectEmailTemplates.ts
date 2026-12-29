@@ -37,9 +37,9 @@ function trackedApplicationUrl(prospect: PartnerProspect) {
     utm_source: "partner_invitation_email",
     utm_medium: "email",
     utm_campaign: isNurseProspect(prospect)
-      ? isFollowUp(prospect) ? "nurse_partner_followup" : "nurse_partner_invitation"
+      ? isSecondFollowUp(prospect) ? "nurse_partner_followup_2" : isFollowUp(prospect) ? "nurse_partner_followup" : "nurse_partner_invitation"
       : isOrganizationProspect(prospect)
-      ? isFollowUp(prospect) ? "hospital_partner_followup" : "hospital_partner_invitation"
+      ? isSecondFollowUp(prospect) ? "hospital_partner_followup_2" : isFollowUp(prospect) ? "hospital_partner_followup" : "hospital_partner_invitation"
       : "partner_invitation",
   });
   if (country) params.set("utm_content", country);
@@ -259,6 +259,89 @@ Nurse, 30+ years in critical care and international patient case management
 You are receiving this invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.
     `.trim(),
   },
+  // Second reminder: sent when follow_up_count is already 1.
+  nurse_follow_up_2: {
+    subject: "Second reminder: your invitation to join AfraMedico's partner network",
+    previewText: "Help patients, earn additional income and receive training from us.",
+    variablesUsed: ["full_name"],
+    htmlBody: `
+<p>Dear {{full_name}},</p>
+<p>This is my second reminder about my invitation to join AfraMedico's Global Referral Partner Network.</p>
+<p>As a fellow nurse, I know that patients and families come to nurses first. Many of them need treatment that is not available where they live. As our Referral Partner, alongside your current role, you can:</p>
+<ul>
+<li><strong>Help patients</strong> reach accredited hospitals abroad, with our team coordinating their care.</li>
+<li><strong>Earn additional income</strong> from successful referrals, under a clear written agreement.</li>
+<li><strong>Receive training</strong> from us, so you have the knowledge you need for this role.</li>
+</ul>
+<p>There is no fee to join. Please open the link below to see how the partnership works and to apply. It takes about 5 minutes.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Read about the role and apply</a>
+</div>
+<p>If you have a question, simply reply to this email.</p>
+<p>With respect,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico<br>Nurse, 30+ years in critical care and international patient case management</p>
+<p style="font-size:12px;color:#64748b;margin-top:28px;">You are receiving this invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.</p>
+    `,
+    textBody: `
+Dear {{full_name}},
+
+This is my second reminder about my invitation to join AfraMedico's Global Referral Partner Network.
+
+As a fellow nurse, I know that patients and families come to nurses first. Many of them need treatment that is not available where they live. As our Referral Partner, alongside your current role, you can:
+
+- Help patients reach accredited hospitals abroad, with our team coordinating their care.
+- Earn additional income from successful referrals, under a clear written agreement.
+- Receive training from us, so you have the knowledge you need for this role.
+
+There is no fee to join. Please open the link below to see how the partnership works and to apply. It takes about 5 minutes.
+
+Read about the role and apply:
+{{application_url}}
+
+If you have a question, simply reply to this email.
+
+With respect,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
+Nurse, 30+ years in critical care and international patient case management
+
+You are receiving this invitation because your professional contact details are publicly listed and the invitation relates to your nursing role. If you would prefer not to hear from us, reply "unsubscribe" and we will not contact you again.
+    `.trim(),
+  },
+  organization_follow_up_2: {
+    subject: "Second reminder: our invitation to {{full_name}} to join the AfraMedico partner network",
+    previewText: "See how the referral partnership works and apply.",
+    variablesUsed: ["full_name"],
+    htmlBody: `
+<p>Dear {{full_name}} team,</p>
+<p>This is our second reminder about our invitation to join the AfraMedico Global Referral Partner Network.</p>
+<p>As our partner, your team can refer patients who need treatment that is not easily available locally. We prepare the medical file, communicate with the treating hospital, and give you one named coordinator. With the patient's consent, the medical reports come back to you for follow-up care. We will also train your team on the referral process.</p>
+<p>Please open the link below to see how the partnership works and to apply.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Learn about the partnership and apply</a>
+</div>
+<p>Kind regards,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico</p>
+    `,
+    textBody: `
+Dear {{full_name}} team,
+
+This is our second reminder about our invitation to join the AfraMedico Global Referral Partner Network.
+
+As our partner, your team can refer patients who need treatment that is not easily available locally. We prepare the medical file, communicate with the treating hospital, and give you one named coordinator. With the patient's consent, the medical reports come back to you for follow-up care. We will also train your team on the referral process.
+
+Please open the link below to see how the partnership works and to apply.
+
+Learn about the partnership and apply:
+{{application_url}}
+
+Kind regards,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
+    `.trim(),
+  },
   organization_follow_up: {
     subject: "Following up: a referral partnership with {{full_name}}",
     previewText: "Who in your hospital is responsible for international referrals?",
@@ -457,10 +540,10 @@ International Patient Services
 };
 
 export function getTemplateType(
-  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source" | "outreach_status">,
+  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source" | "outreach_status" | "follow_up_count">,
 ): PartnerProspectEmailTemplateType {
-  if (isNurseProspect(prospect)) return isFollowUp(prospect) ? "nurse_follow_up" : "nurse";
-  if (isOrganizationProspect(prospect)) return isFollowUp(prospect) ? "organization_follow_up" : "organization";
+  if (isNurseProspect(prospect)) return isSecondFollowUp(prospect) ? "nurse_follow_up_2" : isFollowUp(prospect) ? "nurse_follow_up" : "nurse";
+  if (isOrganizationProspect(prospect)) return isSecondFollowUp(prospect) ? "organization_follow_up_2" : isFollowUp(prospect) ? "organization_follow_up" : "organization";
   const campaign = `${prospect.personalized_email_type || prospect.email_campaign_group || ""}`.toLowerCase();
   if (campaign.includes("executive")) return "executive";
   if (campaign.includes("professional")) return "professional";
@@ -469,6 +552,10 @@ export function getTemplateType(
 
 export function isFollowUp(prospect: Pick<PartnerProspect, "outreach_status">) {
   return prospect.outreach_status === "email_sent";
+}
+
+export function isSecondFollowUp(prospect: Pick<PartnerProspect, "outreach_status" | "follow_up_count">) {
+  return isFollowUp(prospect) && (prospect.follow_up_count ?? 0) >= 1;
 }
 
 // Nurses (staff, faculty, clinical instructors) get their own invitation.

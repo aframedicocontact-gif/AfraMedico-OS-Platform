@@ -8,7 +8,7 @@ export type PartnerServiceResult<T> = {
 };
 
 const LIVE_PARTNER_FIELDS =
-  "id,partner_code,name,country,type,status,acquisition_source,lifecycle_stage,created_at";
+  "id,partner_code,name,country,type,status,acquisition_source,lifecycle_stage,course_invited_at,created_at";
 const LIVE_PARTNER_LIMIT = 100;
 
 const LIVE_INTAKE_FIELDS =
@@ -126,8 +126,8 @@ export type SendPartnerActivationInviteResponse = {
 
 export async function sendPartnerCourseInvite(
   partnerId: string,
-): Promise<PartnerServiceResult<{ sent: boolean }>> {
-  const result = await callSupabaseFunction<{ sent: boolean }>("send-partner-course-invite", {
+): Promise<PartnerServiceResult<{ sent: boolean; sent_at: string | null }>> {
+  const result = await callSupabaseFunction<{ sent: boolean; sent_at: string | null }>("send-partner-course-invite", {
     partner_id: partnerId,
   });
 

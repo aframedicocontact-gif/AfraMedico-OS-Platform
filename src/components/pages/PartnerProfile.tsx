@@ -395,7 +395,10 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
   const courseWhatsappLink = agreementSigned ? buildCourseWhatsappLink(intake?.phone, partnerFullName) : null;
 
   async function handleSendCourseInvite() {
-    if (!window.confirm(`Send the course invitation email to ${partnerFullName}?`)) return;
+    const lastSent = partner?.course_invited_at
+      ? ` It was already sent on ${formatLiveDate(partner.course_invited_at)}.`
+      : "";
+    if (!window.confirm(`Send the course invitation email to ${partnerFullName}?${lastSent}`)) return;
     setIsSendingCourseInvite(true);
     setInviteMessage(null);
     setInviteError(null);
@@ -405,7 +408,13 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
       setInviteError(`The course invitation was not sent: ${result.error}`);
       return;
     }
-    setInviteMessage(`Course invitation emailed to ${partnerFullName}.`);
+    const sentAt = result.data?.sent_at;
+    if (sentAt) setPartner((current) => (current ? { ...current, course_invited_at: sentAt } : current));
+    setInviteMessage(
+      sentAt
+        ? `Course invitation emailed to ${partnerFullName}.`
+        : `Course invitation emailed to ${partnerFullName}, but the date could not be saved.`,
+    );
   }
 
   const canSendInvite =
@@ -511,6 +520,12 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
           <Field label="Source" value={formatLiveSource(partner.acquisition_source)} />
           <Field label="Lifecycle" value={formatLiveLifecycle(partner.lifecycle_stage)} />
           <Field label="Created" value={formatLiveDate(partner.created_at)} />
+          {agreementSigned ? (
+            <Field
+              label="Course Invitation Sent"
+              value={partner.course_invited_at ? formatLiveDate(partner.course_invited_at) : "Not sent yet"}
+            />
+          ) : null}
         </CardContent>
       </Card>
 

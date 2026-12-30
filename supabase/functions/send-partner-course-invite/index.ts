@@ -120,7 +120,16 @@ serve(async (req) => {
       console.error('Resend rejected course invite:', response.status, payload?.message);
       return json({ error: 'The email service rejected the email. Please try again.' }, 502);
     }
-    return json({ sent: true });
+
+    // The email is already out, so a failed save is reported, not treated as a failed send.
+    const sentAt = new Date().toISOString();
+    const { error: recordErr } = await adminClient
+      .from('partners')
+      .update({ course_invited_at: sentAt })
+      .eq('id', partnerId)
+      .eq('organization_id', organizationId);
+    if (recordErr) console.error('course invite date not saved:', recordErr);
+    return json({ sent: true, sent_at: recordErr ? null : sentAt });
   } catch (err) {
     console.error('send-partner-course-invite error:', err);
     return json({ error: 'Unexpected error' }, 500);

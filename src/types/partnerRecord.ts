@@ -7,6 +7,7 @@ export type LivePartner = {
   status: string;
   acquisition_source: string | null;
   lifecycle_stage: string | null;
+  course_invited_at?: string | null;
   created_at: string;
 };
 

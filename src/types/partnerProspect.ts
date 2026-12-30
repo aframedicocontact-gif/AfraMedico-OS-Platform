@@ -85,6 +85,7 @@ export type PartnerProspectEmailTemplateType =
   | "professional"
   | "standard"
   | "organization"
+  | "organization_england"
   | "organization_follow_up"
   | "nurse"
   | "nurse_follow_up"

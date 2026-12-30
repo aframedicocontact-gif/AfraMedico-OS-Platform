@@ -80,6 +80,11 @@ function isOrganizationProspect(prospect: Prospect) {
   return (prospect.source || "").toLowerCase().startsWith("authority discovery") || campaign.includes("organization");
 }
 
+// England's list is home care agencies and charities, not hospitals: they get their own first text.
+function isEnglandOrganization(prospect: Prospect) {
+  return isOrganizationProspect(prospect) && (prospect.country || "").trim().toLowerCase() === "england";
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -177,6 +182,34 @@ Learn about the partnership and apply:
 {{application_url}}
 
 If you would prefer to talk first, simply reply to this email, or call or WhatsApp us on +1 647 643 3599 (toll-free +1 855 328 6065).
+
+Kind regards,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico`;
+
+const englandOrgHtml = `<p>Dear {{full_name}} team,</p>
+<p>I am Soheil Najafi Mehri, founder and CEO of AfraMedico and a nurse with more than 30 years of experience, including 13 years in international patient case management.</p>
+<p>AfraMedico is a medical case management company. When a patient considers treatment abroad, we prepare the medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, arrange the hospital interpreter, and coordinate with the care team at home. We can also help with travel arrangements.</p>
+<p>I would like to invite your organisation to become our professional partner in England. Your team knows its clients and their care needs. You would guide those who ask about treatment abroad, stay involved in their case, and help plan their care when they return. We provide training, and all terms, including compensation, are agreed in writing. There is no fee to join.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Read about the partnership and apply</a>
+</div>
+<p>If you would prefer to talk first, simply reply to this email.</p>
+<p>Kind regards,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico</p>`;
+const englandOrgText = `Dear {{full_name}} team,
+
+I am Soheil Najafi Mehri, founder and CEO of AfraMedico and a nurse with more than 30 years of experience, including 13 years in international patient case management.
+
+AfraMedico is a medical case management company. When a patient considers treatment abroad, we prepare the medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, arrange the hospital interpreter, and coordinate with the care team at home. We can also help with travel arrangements.
+
+I would like to invite your organisation to become our professional partner in England. Your team knows its clients and their care needs. You would guide those who ask about treatment abroad, stay involved in their case, and help plan their care when they return. We provide training, and all terms, including compensation, are agreed in writing. There is no fee to join.
+
+Read about the partnership and apply:
+{{application_url}}
+
+If you would prefer to talk first, simply reply to this email.
 
 Kind regards,
 
@@ -421,8 +454,8 @@ function renderEmail(prospect: Prospect) {
     return {
       subject,
       previewText,
-      html: htmlShell(subject, previewText, interpolate(orgHtml, prospect), true),
-      text: interpolate(orgText, prospect, false),
+      html: htmlShell(subject, previewText, interpolate(isEnglandOrganization(prospect) ? englandOrgHtml : orgHtml, prospect), true),
+      text: interpolate(isEnglandOrganization(prospect) ? englandOrgText : orgText, prospect, false),
     };
   }
   const group = normalizeCampaignGroup(prospect.personalized_email_type || prospect.email_campaign_group);

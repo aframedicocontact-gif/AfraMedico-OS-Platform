@@ -171,6 +171,42 @@ You are receiving this invitation because your professional contact details are 
     `.trim(),
   },
   // Hospitals, clinics and other organisations found by Authority Discovery.
+  organization_england: {
+    subject: "Partnership invitation for {{full_name}} – AfraMedico International Patient Network",
+    previewText: "An invitation for {{full_name}} to join AfraMedico's international patient referral network.",
+    variablesUsed: ["full_name"],
+    htmlBody: `
+<p>Dear {{full_name}} team,</p>
+<p>I am Soheil Najafi Mehri, founder and CEO of AfraMedico and a nurse with more than 30 years of experience, including 13 years in international patient case management.</p>
+<p>AfraMedico is a medical case management company. When a patient considers treatment abroad, we prepare the medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, arrange the hospital interpreter, and coordinate with the care team at home. We can also help with travel arrangements.</p>
+<p>I would like to invite your organisation to become our professional partner in England. Your team knows its clients and their care needs. You would guide those who ask about treatment abroad, stay involved in their case, and help plan their care when they return. We provide training, and all terms, including compensation, are agreed in writing. There is no fee to join.</p>
+<div style="text-align:center; margin:30px 0;">
+<a href="{{application_url}}" style="background:#0b6b57;color:#ffffff;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;">Read about the partnership and apply</a>
+</div>
+<p>If you would prefer to talk first, simply reply to this email.</p>
+<p>Kind regards,</p>
+<p><strong>Soheil Najafi Mehri</strong><br>Founder and CEO, AfraMedico</p>
+    `.trim(),
+    textBody: `
+Dear {{full_name}} team,
+
+I am Soheil Najafi Mehri, founder and CEO of AfraMedico and a nurse with more than 30 years of experience, including 13 years in international patient case management.
+
+AfraMedico is a medical case management company. When a patient considers treatment abroad, we prepare the medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, arrange the hospital interpreter, and coordinate with the care team at home. We can also help with travel arrangements.
+
+I would like to invite your organisation to become our professional partner in England. Your team knows its clients and their care needs. You would guide those who ask about treatment abroad, stay involved in their case, and help plan their care when they return. We provide training, and all terms, including compensation, are agreed in writing. There is no fee to join.
+
+Read about the partnership and apply:
+{{application_url}}
+
+If you would prefer to talk first, simply reply to this email.
+
+Kind regards,
+
+Soheil Najafi Mehri
+Founder and CEO, AfraMedico
+    `.trim(),
+  },
   // The other templates are written for Indeed job applicants and must never
   // reach an organisation.
   organization: {
@@ -540,10 +576,10 @@ International Patient Services
 };
 
 export function getTemplateType(
-  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source" | "outreach_status" | "follow_up_count">,
+  prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source" | "outreach_status" | "follow_up_count" | "country">,
 ): PartnerProspectEmailTemplateType {
   if (isNurseProspect(prospect)) return isSecondFollowUp(prospect) ? "nurse_follow_up_2" : isFollowUp(prospect) ? "nurse_follow_up" : "nurse";
-  if (isOrganizationProspect(prospect)) return isSecondFollowUp(prospect) ? "organization_follow_up_2" : isFollowUp(prospect) ? "organization_follow_up" : "organization";
+  if (isOrganizationProspect(prospect)) return isSecondFollowUp(prospect) ? "organization_follow_up_2" : isFollowUp(prospect) ? "organization_follow_up" : isEnglandOrganization(prospect) ? "organization_england" : "organization";
   const campaign = `${prospect.personalized_email_type || prospect.email_campaign_group || ""}`.toLowerCase();
   if (campaign.includes("executive")) return "executive";
   if (campaign.includes("professional")) return "professional";
@@ -572,6 +608,11 @@ export function isOrganizationProspect(
 ) {
   const campaign = `${prospect.personalized_email_type || ""} ${prospect.email_campaign_group || ""}`.toLowerCase();
   return (prospect.source || "").toLowerCase().startsWith("authority discovery") || campaign.includes("organization");
+}
+
+// England's list is home care agencies and charities, not hospitals: they get their own first text.
+export function isEnglandOrganization(prospect: Pick<PartnerProspect, "personalized_email_type" | "email_campaign_group" | "source" | "country">) {
+  return isOrganizationProspect(prospect) && (prospect.country || "").trim().toLowerCase() === "england";
 }
 
 export function renderPartnerProspectEmail(prospect: PartnerProspect): PartnerProspectEmailRender {

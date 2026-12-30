@@ -59,6 +59,18 @@ describe("partner prospect email templates", () => {
     }
   });
 
+  it("gives organisations in England their own first invitation", () => {
+    const agency = prospect({ full_name: "Example Care", country: "England", source: "Authority Discovery (web search)" });
+    expect(getTemplateType(agency)).toBe("organization_england");
+    const email = renderPartnerProspectEmail(agency);
+    expect(email.text).toContain("Dear Example Care team,");
+    expect(email.text).toContain("professional partner in England");
+    expect(email.text).not.toContain("hospitals and clinics in");
+    expect(email.html + email.text).not.toContain("{{");
+    const nurse = prospect({ country: "England", email_campaign_group: "Nurse Invitation", personalized_email_type: "Nurse Invitation" });
+    expect(getTemplateType(nurse)).toBe("nurse");
+  });
+
   it("sends the short follow-up text to nurses and organisations already emailed", () => {
     const nurse = renderPartnerProspectEmail(prospect({ email_campaign_group: "Nurse Invitation", outreach_status: "email_sent" }));
     expect(nurse.subject).toBe("A short follow-up, from one nurse to another");

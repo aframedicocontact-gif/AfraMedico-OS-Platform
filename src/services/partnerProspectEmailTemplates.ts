@@ -115,7 +115,7 @@ const templates: Record<PartnerProspectEmailTemplateType, TemplateDefinition> = 
 <p>Dear {{full_name}},</p>
 <p>I am writing to you as a fellow nurse. I have more than 30 years of experience in nursing, including 17 years in critical care units and 13 years in international patient case management and referral, and I know that patients and families come to nurses first, and trust them most.</p>
 <p>Many of those patients face long waiting lists, high costs, or treatments that are not available where they live. AfraMedico helps them reach accredited hospitals and modern treatment technologies in other countries, with a coordinator beside them from the first question to their follow-up at home.</p>
-<p>I would like to invite you to join our <strong>Global Referral Partner Network</strong> as an independent partner, alongside your current role. Whether you work at the bedside, teach, or train nursing students, you can:</p>
+<p>I would like to invite you to join our <strong>Global Referral Partner Network</strong> as a partner, alongside your current role. Whether you work at the bedside, teach, or train nursing students, you can:</p>
 <ul>
 <li><strong>Serve patients beyond your unit</strong>: point people who need it towards safe, accredited care and real treatment options.</li>
 <li><strong>Earn additional income</strong>: partners receive compensation for successful referrals, under clear written conditions. There are no targets and no fees to join.</li>
@@ -143,7 +143,7 @@ I am writing to you as a fellow nurse. I have more than 30 years of experience i
 
 Many of those patients face long waiting lists, high costs, or treatments that are not available where they live. AfraMedico helps them reach accredited hospitals and modern treatment technologies in other countries, with a coordinator beside them from the first question to their follow-up at home.
 
-I would like to invite you to join our Global Referral Partner Network as an independent partner, alongside your current role. Whether you work at the bedside, teach, or train nursing students, you can:
+I would like to invite you to join our Global Referral Partner Network as a partner, alongside your current role. Whether you work at the bedside, teach, or train nursing students, you can:
 
 - Serve patients beyond your unit: point people who need it towards safe, accredited care and real treatment options.
 - Earn additional income: partners receive compensation for successful referrals, under clear written conditions. There are no targets and no fees to join.

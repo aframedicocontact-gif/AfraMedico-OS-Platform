@@ -62,7 +62,7 @@ describe("partner prospect email templates", () => {
   it("sends the short follow-up text to nurses and organisations already emailed", () => {
     const nurse = renderPartnerProspectEmail(prospect({ email_campaign_group: "Nurse Invitation", outreach_status: "email_sent" }));
     expect(nurse.subject).toBe("A short follow-up, from one nurse to another");
-    expect(nurse.text).toContain("independent Referral Partner in Nigeria");
+    expect(nurse.text).toContain("as a Referral Partner in Nigeria");
     expect(nurse.html).toContain("utm_campaign=nurse_partner_followup");
     const hospital = renderPartnerProspectEmail(prospect({
       full_name: "Cardiocare Hospital",

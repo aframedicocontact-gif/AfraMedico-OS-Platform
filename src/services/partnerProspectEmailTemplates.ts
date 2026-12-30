@@ -221,11 +221,11 @@ Founder and CEO, AfraMedico
   // Sent when the prospect was already emailed once. Indeed applicants get no follow-up.
   nurse_follow_up: {
     subject: "A short follow-up, from one nurse to another",
-    previewText: "Joining AfraMedico as an independent Referral Partner.",
+    previewText: "Joining AfraMedico as a Referral Partner.",
     variablesUsed: ["full_name", "country"],
     htmlBody: `
 <p>Dear {{full_name}},</p>
-<p>I wrote to you recently about joining AfraMedico as an independent Referral Partner in {{country}}. I know how full a nurse's days are, so I will be brief.</p>
+<p>I wrote to you recently about joining AfraMedico as a Referral Partner in {{country}}. I know how full a nurse's days are, so I will be brief.</p>
 <p>AfraMedico is a medical case management company. We prepare the patient's medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, and coordinate with their care team at home.</p>
 <p>As a partner, you would be the professional patients turn to in your region. You would use your nursing knowledge to guide them through the process, build a recognised role of your own alongside your current work, and be paid for successful referrals under a written agreement. There is no fee to join.</p>
 <div style="text-align:center; margin:30px 0;">
@@ -239,7 +239,7 @@ Founder and CEO, AfraMedico
     textBody: `
 Dear {{full_name}},
 
-I wrote to you recently about joining AfraMedico as an independent Referral Partner in {{country}}. I know how full a nurse's days are, so I will be brief.
+I wrote to you recently about joining AfraMedico as a Referral Partner in {{country}}. I know how full a nurse's days are, so I will be brief.
 
 AfraMedico is a medical case management company. We prepare the patient's medical file, communicate directly with accredited hospitals, follow the patient before treatment and during the hospital stay, and coordinate with their care team at home.
 

@@ -1,13 +1,14 @@
-import { ArrowLeft, ExternalLink, Mail, MessageCircle, Phone, UserRound } from "lucide-react";
+import { ArrowLeft, ExternalLink, Mail, GraduationCap, MessageCircle, Phone, UserRound } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { isLivePartnerId, formatLiveDate, formatLiveLifecycle, formatLiveSource, formatLiveStatus } from "../../lib/livePartnerFormat";
-import { PARTNER_WHATSAPP_LABELS, buildPartnerWhatsappLink, getPartnerWhatsappStage } from "../../lib/partnerWhatsapp";
+import { PARTNER_WHATSAPP_LABELS, buildCourseWhatsappLink, buildPartnerWhatsappLink, getPartnerWhatsappStage } from "../../lib/partnerWhatsapp";
 import {
   getLivePartnerById,
   getPartnerAuthLinkByPartnerId,
   getPartnerNetworkIntakeByPartnerId,
   sendPartnerActivationInvite,
+  sendPartnerCourseInvite,
 } from "../../services/partnerService";
 import {
   countersignPartnerAgreement,
@@ -137,6 +138,7 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const [isSendingInvite, setIsSendingInvite] = useState(false);
+  const [isSendingCourseInvite, setIsSendingCourseInvite] = useState(false);
   const [inviteMessage, setInviteMessage] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
@@ -387,6 +389,25 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
     return <PartnerNotFound />;
   }
 
+  const agreementSigned = agreement?.status === "fully_executed";
+  const partnerFullName = intake?.full_name ?? partner.name;
+  const canEmailCourse = agreementSigned && Boolean(intake?.email);
+  const courseWhatsappLink = agreementSigned ? buildCourseWhatsappLink(intake?.phone, partnerFullName) : null;
+
+  async function handleSendCourseInvite() {
+    if (!window.confirm(`Send the course invitation email to ${partnerFullName}?`)) return;
+    setIsSendingCourseInvite(true);
+    setInviteMessage(null);
+    setInviteError(null);
+    const result = await sendPartnerCourseInvite(partnerId);
+    setIsSendingCourseInvite(false);
+    if (result.error) {
+      setInviteError(`The course invitation was not sent: ${result.error}`);
+      return;
+    }
+    setInviteMessage(`Course invitation emailed to ${partnerFullName}.`);
+  }
+
   const canSendInvite =
     partner.lifecycle_stage != null && ACTIVATION_INVITE_ELIGIBLE_STAGES.has(partner.lifecycle_stage);
   const whatsappStage = getPartnerWhatsappStage({
@@ -414,7 +435,7 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
           </p>
         </div>
 
-        {canSendInvite || whatsappLink ? (
+        {canSendInvite || whatsappLink || canEmailCourse ? (
           <div className="flex flex-col items-start gap-2 sm:items-end">
             <div className="flex flex-wrap gap-2 sm:justify-end">
               {whatsappLink ? (
@@ -423,6 +444,20 @@ function LivePartnerProfile({ partnerId }: { partnerId: string }) {
                     <MessageCircle className="h-4 w-4" aria-hidden="true" />
                     {PARTNER_WHATSAPP_LABELS[whatsappStage]}
                   </a>
+                </Button>
+              ) : null}
+              {courseWhatsappLink ? (
+                <Button asChild variant="secondary">
+                  <a href={courseWhatsappLink} target="_blank" rel="noopener noreferrer">
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    WhatsApp: course reminder
+                  </a>
+                </Button>
+              ) : null}
+              {canEmailCourse ? (
+                <Button type="button" disabled={isSendingCourseInvite} onClick={() => void handleSendCourseInvite()}>
+                  <GraduationCap className="h-4 w-4" aria-hidden="true" />
+                  {isSendingCourseInvite ? "Sending…" : "Email: course invitation"}
                 </Button>
               ) : null}
               {canSendInvite ? (

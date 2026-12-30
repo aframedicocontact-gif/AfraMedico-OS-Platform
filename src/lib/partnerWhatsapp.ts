@@ -88,3 +88,27 @@ export function buildPartnerWhatsappLink(
   const text = `Hello ${fullName.trim()}, this is Soheil, founder and CEO of AfraMedico. ${MESSAGES[stage]}`;
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 }
+
+const COURSE_URL =
+  "https://www.rhcglobalbridge.com/courses/international-medical-tourism-partnership-patient-referral-training/";
+
+// Only for partners with a fully signed agreement: the text carries the
+// partner coupon. Keep it in step with the send-partner-course-invite email.
+export function buildCourseWhatsappLink(phone: string | null | undefined, fullName: string): string | null {
+  const number = toWhatsappNumber(phone);
+  if (!number) return null;
+  const text = [
+    `Hello ${fullName.trim()}, this is Soheil Najafi Mehri, founder and CEO of AfraMedico.`,
+    "We have prepared a professional training program for our partners, and AfraMedico is sponsoring your place. " +
+      "The regular fee is CAD 1,290, and you pay nothing.",
+    "It is 40 hours online, at your own pace. When you complete it and your final project is approved, you receive a certificate " +
+      "from Richmond Hill College of Healthcare and Technology Management in Ontario, Canada.",
+    "You do not need to wait: you can start your work as a partner today and take the course at the same time. " +
+      "It will make your work more professional.",
+    "1. First, register and log in here: https://www.rhcglobalbridge.com\n" +
+      `2. Then enrol in the course here: ${COURSE_URL}\n` +
+      '3. At checkout, open "Add coupons" and enter AfraPartners100. The total becomes CAD $0.00.',
+    "Please do not share this code. If you need help enrolling, just reply here.",
+  ].join("\n\n");
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+}

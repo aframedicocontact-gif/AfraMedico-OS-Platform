@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPartnerWhatsappLink, getPartnerWhatsappStage, toWhatsappNumber } from "./partnerWhatsapp";
+import { buildCourseWhatsappLink, buildPartnerWhatsappLink, getPartnerWhatsappStage, toWhatsappNumber } from "./partnerWhatsapp";
 
 const base = { partnerStatus: "prospect", lifecycleStage: "invitation_sent", authLinkStatus: "invited", agreementStatus: null };
 
@@ -44,4 +44,15 @@ describe("buildPartnerWhatsappLink", () => {
     expect(text).toContain("register them in your partner portal");
     expect(text).not.toMatch(/activat|https?:/i);
   });
+});
+
+describe("buildCourseWhatsappLink", () => {
+  it("includes the course steps and code", () => {
+    const text = new URL(buildCourseWhatsappLink("+92 3001234567", "Test Nurse")!).searchParams.get("text")!;
+    expect(text).toContain("Hello Test Nurse, this is Soheil Najafi Mehri");
+    expect(text).toContain("AfraPartners100");
+    expect(text).toContain("start your work as a partner today");
+  });
+
+  it("needs a usable phone number", () => expect(buildCourseWhatsappLink("0300", "Test Nurse")).toBeNull());
 });

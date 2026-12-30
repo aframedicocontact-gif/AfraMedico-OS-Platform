@@ -124,6 +124,21 @@ export type SendPartnerActivationInviteResponse = {
   message: string;
 };
 
+export async function sendPartnerCourseInvite(
+  partnerId: string,
+): Promise<PartnerServiceResult<{ sent: boolean }>> {
+  const result = await callSupabaseFunction<{ sent: boolean }>("send-partner-course-invite", {
+    partner_id: partnerId,
+  });
+
+  if (result.error) {
+    logPartnerServiceWarning("sendPartnerCourseInvite", result.error);
+    return { data: null, error: result.error };
+  }
+
+  return { data: result.data, error: null };
+}
+
 export async function sendPartnerActivationInvite(
   partnerId: string,
 ): Promise<PartnerServiceResult<SendPartnerActivationInviteResponse>> {
